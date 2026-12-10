@@ -1,4 +1,6 @@
-<p align="center"><img src="docs/banner.png" alt="ExtractLight: extract archives from the Windows right-click menu" width="100%"></p>
+<p align="center"><img src="docs/demo.gif" alt="Illustrative animation of destructive extraction: the ZIP frees disk space while it is extracted and is deleted at the end" width="100%"></p>
+
+<h1 align="center"><img src="ExtractLight-logo.png" alt="" width="40"> ExtractLight</h1>
 
 <p align="center">
   <a href="https://github.com/Aceituna-4/ExtractLight/releases/latest"><img src="https://img.shields.io/github/v/release/Aceituna-4/ExtractLight" alt="Latest release"></a>
@@ -10,8 +12,6 @@
 </p>
 
 **ExtractLight extracts RAR, ZIP, 7z, TAR and more straight from the Windows Explorer right-click menu, with no main window.** Short on disk space? Its destructive mode frees the archive's space while extracting, when the format and filesystem allow it.
-
-<p align="center"><img src="docs/demo.gif" alt="Illustrative animation of destructive extraction: the ZIP frees disk space while it is extracted and is deleted at the end" width="800"></p>
 
 ## One-command install
 
