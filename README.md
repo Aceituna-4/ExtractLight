@@ -1,109 +1,128 @@
-# ExtractLight 1.5.3
+<p align="center"><img src="docs/banner.png" alt="ExtractLight: extract archives from the Windows right-click menu" width="100%"></p>
 
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-Apoyar-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/aceituna_4)
-[![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-blue.svg)](LICENSE)
+<p align="center">
+  <a href="https://github.com/Aceituna-4/ExtractLight/releases/latest"><img src="https://img.shields.io/github/v/release/Aceituna-4/ExtractLight" alt="Latest release"></a>
+  <a href="https://github.com/Aceituna-4/ExtractLight/actions/workflows/windows-build.yml"><img src="https://github.com/Aceituna-4/ExtractLight/actions/workflows/windows-build.yml/badge.svg" alt="Build"></a>
+  <a href="https://github.com/Aceituna-4/ExtractLight/releases"><img src="https://img.shields.io/github/downloads/Aceituna-4/ExtractLight/total" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078d4" alt="Windows 10 and 11 x64">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT license"></a>
+  <a href="https://ko-fi.com/aceituna_4"><img src="https://img.shields.io/badge/Ko--fi-Support-ff5e5b?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
+</p>
 
-ExtractLight integra un menú contextual en cascada en el Explorador de Windows para extraer archivos comprimidos. El uso habitual se realiza desde el Explorador: no es necesario abrir una ventana principal.
+**ExtractLight extracts RAR, ZIP, 7z, TAR and more straight from the Windows Explorer right-click menu, with no main window.** Short on disk space? Its destructive mode frees the archive's space while extracting, when the format and filesystem allow it.
 
-## Descarga
+<p align="center"><img src="docs/demo.gif" alt="Illustrative animation of the ExtractLight context menu and progress window" width="800"></p>
 
-La última versión está en [GitHub Releases](https://github.com/Aceituna-4/ExtractLight/releases). Descarga `ExtractLight-Setup.exe` y ejecútalo; no requiere permisos de administrador.
+## One-command install
 
-Las versiones publicadas no están firmadas digitalmente, así que SmartScreen puede mostrar un aviso. Comprueba el SHA-256 publicado en la release y elige **Más información > Ejecutar de todas formas** si confías en el archivo. El código es público y puedes compilarlo tú mismo.
+Paste this into PowerShell:
 
-## Menú contextual
+```powershell
+iwr https://github.com/Aceituna-4/ExtractLight/releases/latest/download/ExtractLight-Setup.exe -OutFile "$env:TEMP\ExtractLight-Setup.exe" -UseBasicParsing; & "$env:TEMP\ExtractLight-Setup.exe"
+```
 
-Haz clic derecho en un archivo compatible y abre el único elemento **ExtractLight**. Su submenú contiene seis acciones, en dos grupos separados por una línea:
+It downloads the latest release and opens the setup wizard. The installer is **not code-signed**, and downloading it this way will normally not trigger the SmartScreen warning. To verify it, compare the output of `Get-FileHash "$env:TEMP\ExtractLight-Setup.exe"` with the SHA-256 in the [release](https://github.com/Aceituna-4/ExtractLight/releases/latest).
 
-**Extracción normal** (el comprimido original se conserva intacto)
+Installed and saving you time? [Support the project on Ko-fi](https://ko-fi.com/aceituna_4).
 
-1. **Extraer aquí**: en la carpeta donde está el archivo.
-2. **Extraer en una carpeta con el nombre del archivo**: crea una carpeta con el nombre del comprimido sin extensión (`Fotos.zip` → `Fotos`; `Datos.tar.gz` → `Datos`) y extrae dentro.
-3. **Elegir destino…**: abre el selector de carpetas nativo de Windows.
+## Manual download
 
-**Extracción destructiva** (consume el original; pide confirmación)
+Get `ExtractLight-Setup.exe` from [GitHub Releases](https://github.com/Aceituna-4/ExtractLight/releases) and run it. No administrator rights needed. Since the releases are unsigned, SmartScreen may warn you: check the published SHA-256 and choose **More info > Run anyway** if you trust the file. The code is public and you can build it yourself.
 
-4. **Extraer aquí y liberar original**.
-5. **Extraer en una carpeta con el nombre del archivo y liberar original**.
-6. **Elegir destino y liberar original**.
+## Context menu
 
-No hay ventana principal ni ventana propia para elegir acciones o destino: solo se abre el selector nativo de Windows cuando eliges una de las opciones «Elegir destino», y después la ventana de progreso. Si cancelas el selector, no se extrae nada y no se te pide confirmación. Con varios archivos seleccionados, «carpeta con el nombre del archivo» crea una carpeta por cada uno, y «Elegir destino» usa la misma carpeta para todos.
+Right-click a supported file and open the single **ExtractLight** item. Its submenu has six actions in two groups.
 
-En Windows 11 el menú clásico puede aparecer dentro de **Mostrar más opciones**; la integración usa verbos del Registro por usuario y no se garantiza que aparezca en el menú compacto.
+**Normal extraction** (the original archive is left untouched)
 
-## Extracción normal y destructiva
+1. **Extract here**: in the archive's folder.
+2. **Extract to a folder named after the archive** (`Photos.zip` → `Photos`; `Data.tar.gz` → `Data`).
+3. **Choose destination…**: opens the native Windows folder picker.
 
-La **normal** nunca modifica ni elimina el comprimido.
+**Destructive extraction** (consumes the original; asks for confirmation)
 
-La **destructiva** intenta devolver al disco el espacio de los datos comprimidos a medida que se procesan, en lugar de borrar el archivo solo al final. Para ello el original se abre en lectura/escritura, se marca como disperso (archivo *sparse*) y se «perforan» los bloques ya leídos, dejando un pequeño margen por detrás del lector. Al terminar con éxito se elimina lo que quede del original (todos los volúmenes de un RAR multiparte).
+4. **Extract here and free the original**.
+5. **Extract to a folder named after the archive and free the original**.
+6. **Choose destination and free the original**.
 
-La **primera vez** que aceptas una extracción destructiva se muestra un aviso (**no es reversible**) y ya no se vuelve a preguntar; la desinstalación borra esa aceptación. Si rechazas el aviso, volverá a mostrarse. Si cancelas, falla la lectura o la escritura, falta espacio en disco, hay un archivo de salida ya existente o se corta la energía a mitad de proceso, el original puede quedar parcialmente consumido y no ser recuperable. Úsalo solo si no necesitas conservar el comprimido o tienes otra copia.
+There is no main window: you only see the folder picker (for "Choose destination") and the progress window. Cancelling the picker extracts nothing. With several files selected, "folder named after the archive" creates one folder each, and "Choose destination" uses the same folder for all.
 
-Limitaciones: la liberación progresiva solo ocurre si el sistema de archivos admite archivos dispersos (NTFS/ReFS) y el formato permite saber qué datos ya no se necesitan; en caso contrario la extracción continúa y todo el espacio se recupera al eliminar el original al final. En RAR protegidos con contraseña no se libera nada hasta que el primer archivo sale completo y con CRC correcto. No está comprobado que se libere espacio en todos los formatos ni en todos los sistemas de archivos.
+On Windows 11 the actions may appear under **Show more options**.
 
-## Instalación
+## Normal and destructive extraction
 
-El ejecutable de instalación se llama `ExtractLight-Setup.exe`. Se instala en `%LOCALAPPDATA%\Programs\ExtractLight`, registra el menú contextual en el perfil del usuario y no requiere permisos de administrador. No crea un acceso directo en el menú Inicio. El asistente permite crear opcionalmente un acceso directo de gestión en el escritorio.
+**Normal** extraction never modifies or deletes the archive.
 
-La aplicación aparece en **Configuración > Aplicaciones instaladas** y se puede desinstalar desde ahí. La desinstalación elimina las entradas de menú contextual registradas por ExtractLight y el acceso directo opcional.
+**Destructive** extraction tries to return the compressed data's space to the disk as it is processed, instead of deleting the file only at the end. The original is opened for writing, marked as sparse, and the blocks already read are punched out, keeping a small margin behind the reader. On success, whatever remains is deleted (including every volume of a multipart RAR).
 
-## Formatos compatibles
+The **first time** you accept a destructive extraction a warning explains that it **cannot be undone**; it is not shown again until you reinstall. If you cancel, a read or write fails, the disk fills up, an output file already exists or the power goes out, the original may be left partially consumed and unrecoverable. Use it only if you do not need the archive or have another copy.
 
-- RAR (incluidos conjuntos RAR multipartes compatibles con el motor).
+Limitations: progressive freeing needs a filesystem with sparse files (NTFS/ReFS) and a format that tells which data is no longer needed; otherwise extraction continues and the space is recovered when the original is deleted at the end. For password-protected RARs nothing is freed until the first file comes out complete with a correct CRC. Freeing has not been verified for every format or filesystem.
+
+## Installation details
+
+The app is installed in `%LOCALAPPDATA%\Programs\ExtractLight` and registers the context menu for your user only. It creates no Start menu shortcut; a desktop shortcut is optional. It shows up in **Settings > Installed apps**, and uninstalling removes the menu entries and the shortcut.
+
+To update, run the new installer. If Explorer does not show the changes right away, restart it.
+
+## Supported formats
+
+- RAR, including multipart sets supported by the engine.
 - ZIP.
-- 7z (según las capacidades de la biblioteca).
-- TAR y TAR comprimido: `.tar.gz` / `.tgz`, `.tar.bz2` / `.tbz2`, `.tar.xz` / `.txz`.
-- Flujos comprimidos: `.gz`, `.bz2`, `.xz`, `.lz4`, `.zst`, `.br` y `.lz`.
+- 7z (as far as the library supports it).
+- TAR and compressed TAR: `.tar.gz` / `.tgz`, `.tar.bz2` / `.tbz2`, `.tar.xz` / `.txz`.
+- Compressed streams: `.gz`, `.bz2`, `.xz`, `.lz4`, `.zst`, `.br` and `.lz`.
 
-La compatibilidad exacta depende de la variante y de las características utilizadas al crear el archivo. Los archivos cifrados pueden solicitar contraseña cuando el formato y el motor lo permiten.
+Exact support depends on the variant and features used to create the file. Encrypted files may ask for a password when the format and engine allow it.
 
-## Compilar en Windows
+## Build on Windows
 
-Requisitos: Windows de 64 bits, Go 1.24 o superior y conexión a Internet durante la primera compilación para descargar las dependencias.
+Requirements: 64-bit Windows, Go 1.24 or later, and Internet access on the first build to download dependencies.
 
-1. Abre esta carpeta en Windows.
-2. Ejecuta `build_windows.bat`.
-3. El instalador aparecerá en `dist\ExtractLight-Setup.exe`.
+1. Open this folder on Windows.
+2. Run `build_windows.bat`.
+3. The installer appears in `dist\ExtractLight-Setup.exe`.
 
-El flujo recomendado es el `.bat`; una compilación directa con `go build` debe ir precedida por la generación de recursos descrita abajo.
+The script targets `windows/amd64` with CGO disabled. It redraws the icon with `go run ./tools/icon` and generates the Windows resources (icon, manifest and version, defined in `winres.json`) with `go-winres`.
 
-El icono no se edita a mano: `go run ./tools/icon` lo regenera desde geometría (una pluma blanca sobre una ficha verde) y escribe `ExtractLight.ico` con nueve tamaños —16, 20, 24, 32, 40, 48, 64, 128 y 256 px— y `ExtractLight-logo.png` a 1024 px. `build_windows.bat` y la CI lo ejecutan antes de generar los recursos.
+## Tests
 
-Antes de compilar, el script genera desde `ExtractLight.ico` un recurso Windows nuevo con `go-winres`; no se reutiliza ningún `.syso` antiguo. El icono, el manifiesto y la versión se definen en `winres.json`: el manifiesto declara DPI de sistema y controles comunes v6, y la versión es 1.5.3.0. Go incorpora ese recurso al propio `.exe` (icono de varios tamaños, manifiesto y versión). El instalador comprueba que el icono grande y pequeño se pueden cargar desde el ejecutable y verifica que el elemento principal y las seis acciones del menú apuntan al recurso correcto. La generación requiere conexión a Internet la primera vez.
-El script fija explícitamente el destino `windows/amd64` y desactiva CGO durante la compilación. Por tanto, también puede utilizarse con una instalación de Go cuyo propio ejecutable indique `windows/386`: el resultado sigue siendo un instalador de 64 bits.
+`go test ./...` covers the six modes, folder naming, destinations, picker cancellation, destructive confirmation and the consistency of the registry entries. It does not replace a real test in Windows Explorer (see `PUBLICATION_CHECKLIST.md`).
 
-## Pruebas
+## Code signing policy
 
-`go test ./...` ejecuta pruebas que no necesitan Windows: identificación de los seis modos, nombre de la carpeta, destinos, cancelación del selector, confirmación destructiva y coherencia entre las entradas del Registro que se instalan, se verifican y se eliminan. No sustituyen a una prueba real en el Explorador de Windows (ver `PUBLICATION_CHECKLIST.md`).
+Current status: releases are **not code-signed**, so SmartScreen may show a warning.
 
-## Actualizar o desinstalar
-
-Para actualizar, ejecuta el nuevo instalador y sigue el asistente; las claves de menú de versiones anteriores se eliminan antes de registrar las nuevas. Si Explorer no refleja inmediatamente los cambios, cierra y vuelve a abrir sus ventanas o reinicia el Explorador de Windows. Para desinstalar, usa **Configuración > Aplicaciones instaladas**.
-
-## Política de firma de código
-
-Estado actual: las versiones publicadas **no están firmadas digitalmente**. SmartScreen puede mostrar un aviso, como se explica en la sección de descarga.
-
-El proyecto usa una licencia aprobada por OSI y no incluye componentes propietarios. Si es aceptado en el programa gratuito de [SignPath Foundation](https://signpath.org/), la firma se realizará en integración continua y quedará identificada así:
+The project uses an OSI-approved license and includes no proprietary components. If accepted into the free [SignPath Foundation](https://signpath.org/) program, signing will happen in continuous integration and will be credited as:
 
 > Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
-Roles del proyecto: *committers and reviewers*: [Aceituna-4](https://github.com/Aceituna-4); *approvers*: [Aceituna-4](https://github.com/Aceituna-4). Cada release requerirá aprobación manual antes de firmarse.
+Project roles: committers and reviewers: [Aceituna-4](https://github.com/Aceituna-4); approvers: [Aceituna-4](https://github.com/Aceituna-4). Every release will require manual approval before signing.
 
-### Privacidad
+### Privacy
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-En concreto: ExtractLight no incluye telemetría, no comprueba actualizaciones y no envía datos. Todo el tratamiento ocurre en el equipo local. Solo se descargan dependencias al compilar desde el código fuente.
+ExtractLight has no telemetry, does not check for updates and sends no data. Everything is processed locally. Dependencies are only downloaded when building from source.
 
-## Apoyar el proyecto
+## Support the project
 
-ExtractLight es gratuito y sin suscripciones. Si te resulta útil, puedes invitar a un café en [Ko-fi](https://ko-fi.com/aceituna_4). Las donaciones son opcionales y no desbloquean funciones.
+ExtractLight is free, with no ads or subscriptions. **Your support helps me spend time testing it on Windows 10 and 11, fixing bugs and maintaining it.**
 
-## Licencia
+As a thank-you, supporters on [Ko-fi](https://ko-fi.com/aceituna_4) can:
 
-MIT. Consulta [LICENSE](LICENSE).
+- appear in the thank-you section below (only if they want to);
+- get priority when their issues are reviewed;
+- try beta versions before they are released.
 
-## Notas de publicación
+All features in stable releases are and will remain free.
 
-Antes de distribuir una compilación, genera el instalador en Windows y prueba la instalación, las seis acciones del menú, los formatos anunciados, la extracción de archivos cifrados, los nombres con caracteres Unicode, los lotes de archivos y la desinstalación en las versiones de Windows que se quieran admitir. La integración clásica del Registro no garantiza que el menú aparezca en el primer nivel del menú compacto de Windows 11.
+### Thank you
+
+No names here yet. Yours could be the first.
+
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20ExtractLight-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/aceituna_4)
+
+## License
+
+MIT. See [LICENSE](LICENSE).

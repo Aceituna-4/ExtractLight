@@ -16,17 +16,17 @@ func TestParseModeSixActions(t *testing.T) {
 		"elegir-liberar":  {"elegir-liberar", DestChoose, true},
 	}
 	if len(modes) != 6 {
-		t.Fatalf("debe haber 6 modos, hay %d", len(modes))
+		t.Fatalf("there must be 6 modes, got %d", len(modes))
 	}
 	for id, w := range want {
 		got, ok := ParseMode(id)
 		if !ok || got != w {
-			t.Errorf("ParseMode(%q) = %+v, %v; quiero %+v", id, got, ok, w)
+			t.Errorf("ParseMode(%q) = %+v, %v; want %+v", id, got, ok, w)
 		}
 	}
 	for _, bad := range []string{"", "liberar", "AQUI", "instalar", "aqui "} {
 		if _, ok := ParseMode(bad); ok {
-			t.Errorf("ParseMode(%q) no debería ser válido", bad)
+			t.Errorf("ParseMode(%q) should not be valid", bad)
 		}
 	}
 }
@@ -34,10 +34,10 @@ func TestParseModeSixActions(t *testing.T) {
 func TestOnlyLiberarModesAreDestructive(t *testing.T) {
 	for _, m := range modes {
 		if m.Destructive != strings.HasSuffix(m.ID, "-liberar") {
-			t.Errorf("%s: Destructive=%v inconsistente con su nombre", m.ID, m.Destructive)
+			t.Errorf("%s: Destructive=%v is inconsistent with its name", m.ID, m.Destructive)
 		}
 	}
-	// Cada destino existe en ambos modos.
+	// Every destination exists in both modes.
 	seen := map[[2]int]bool{}
 	for _, m := range modes {
 		d := 0
@@ -47,44 +47,44 @@ func TestOnlyLiberarModesAreDestructive(t *testing.T) {
 		seen[[2]int{int(m.Dest), d}] = true
 	}
 	if len(seen) != 6 {
-		t.Errorf("las tres ubicaciones deben existir en ambos modos; combinaciones: %d", len(seen))
+		t.Errorf("the three locations must exist in both modes; combinations: %d", len(seen))
 	}
 }
 
 func TestExtractName(t *testing.T) {
 	cases := map[string]string{
-		"Fotos.zip":               "Fotos",
-		`C:\x\Fotos.ZIP`:          "Fotos",
-		"/a/b/Datos.tar.gz":       "Datos",
-		"Datos.tar.zst":           "Datos",
-		"Datos.tgz":               "Datos",
-		"Libro.part1.rar":         "Libro",
-		"Libro.part01.rar":        "Libro",
-		"Libro.part001.rar":       "Libro",
-		"mi.archivo.v2.7z":        "mi.archivo.v2",
-		"informe.txt.gz":          "informe.txt",
-		"nombre con espacios.rar": "nombre con espacios",
-		"CON.zip":                 "CON_",
-		"fin.punto..zip":          "fin.punto",
-		".zip":                    "Extraido",
-		"a:b.zip":                 "a_b",
+		"Photos.zip":           "Photos",
+		`C:\x\Photos.ZIP`:      "Photos",
+		"/a/b/Data.tar.gz":     "Data",
+		"Data.tar.zst":         "Data",
+		"Data.tgz":             "Data",
+		"Book.part1.rar":       "Book",
+		"Book.part01.rar":      "Book",
+		"Book.part001.rar":     "Book",
+		"my.archive.v2.7z":     "my.archive.v2",
+		"report.txt.gz":        "report.txt",
+		"name with spaces.rar": "name with spaces",
+		"CON.zip":              "CON_",
+		"end.dot..zip":         "end.dot",
+		".zip":                 "Extracted",
+		"a:b.zip":              "a_b",
 	}
 	for in, want := range cases {
 		if got := ExtractName(in); got != want {
-			t.Errorf("ExtractName(%q) = %q; quiero %q", in, got, want)
+			t.Errorf("ExtractName(%q) = %q; want %q", in, got, want)
 		}
 	}
 }
 
 func TestDestinationFor(t *testing.T) {
-	a := filepath.Join("data", "Fotos.zip")
+	a := filepath.Join("data", "Photos.zip")
 	here, _ := ParseMode("aqui")
 	folder, _ := ParseMode("carpeta-liberar")
 	choose, _ := ParseMode("elegir")
 	if got := destinationFor(here, a, "X"); got != "data" {
 		t.Errorf("aqui: %q", got)
 	}
-	if got := destinationFor(folder, a, "X"); got != filepath.Join("data", "Fotos") {
+	if got := destinationFor(folder, a, "X"); got != filepath.Join("data", "Photos") {
 		t.Errorf("carpeta: %q", got)
 	}
 	if got := destinationFor(choose, a, "X"); got != "X" {
@@ -110,14 +110,14 @@ func TestNormalModesNeverConfirmNorArmDestructive(t *testing.T) {
 	for _, id := range []string{"aqui", "carpeta", "elegir"} {
 		m, _ := ParseMode(id)
 		if m.Destructive {
-			t.Fatalf("%s no debe ser destructivo", id)
+			t.Fatalf("%s must not be destructive", id)
 		}
 		f := &fakeUI{pickDir: "D", pickOK: true, confirmOK: false}
 		if _, ok := plan(id, f, "a.zip"); !ok {
-			t.Errorf("%s: el modo normal no depende de la confirmación", id)
+			t.Errorf("%s: normal mode does not depend on the confirmation", id)
 		}
 		if f.confirmCalls != 0 {
-			t.Errorf("%s: no debe pedir confirmación destructiva", id)
+			t.Errorf("%s: must not ask for destructive confirmation", id)
 		}
 	}
 }
@@ -126,14 +126,14 @@ func TestDestructiveModesAlwaysConfirm(t *testing.T) {
 	for _, id := range []string{"aqui-liberar", "carpeta-liberar", "elegir-liberar"} {
 		f := &fakeUI{pickDir: "D", pickOK: true, confirmOK: false}
 		if _, ok := plan(id, f, "a.zip"); ok {
-			t.Errorf("%s: sin confirmación no debe continuar", id)
+			t.Errorf("%s: must not continue without confirmation", id)
 		}
 		if f.confirmCalls != 1 {
-			t.Errorf("%s: debe pedir confirmación exactamente una vez (%d)", id, f.confirmCalls)
+			t.Errorf("%s: must ask for confirmation exactly once (%d)", id, f.confirmCalls)
 		}
 		f = &fakeUI{pickDir: "D", pickOK: true, confirmOK: true}
 		if _, ok := plan(id, f, "a.zip"); !ok || f.confirmCalls != 1 {
-			t.Errorf("%s: con confirmación debe continuar", id)
+			t.Errorf("%s: must continue once confirmed", id)
 		}
 	}
 }
@@ -143,16 +143,16 @@ func TestCancelPickerStartsNothing(t *testing.T) {
 		f := &fakeUI{pickOK: false, confirmOK: true}
 		dests, ok := plan(id, f, "a.zip")
 		if ok || dests != nil {
-			t.Errorf("%s: cancelar el selector no debe iniciar la extracción", id)
+			t.Errorf("%s: cancelling the picker must not start the extraction", id)
 		}
 		if f.confirmCalls != 0 {
-			t.Errorf("%s: si se cancela el selector no se pide confirmación", id)
+			t.Errorf("%s: no confirmation is asked if the picker is cancelled", id)
 		}
 	}
-	// Una carpeta vacía devuelta por el selector tampoco es válida.
+	// An empty folder returned by the picker is not valid either.
 	f := &fakeUI{pickDir: "", pickOK: true, confirmOK: true}
 	if _, ok := plan("elegir", f, "a.zip"); ok {
-		t.Error("destino vacío debe tratarse como cancelación")
+		t.Error("an empty destination must count as cancelled")
 	}
 }
 
@@ -161,7 +161,7 @@ func TestPickerOnlyForChooseModes(t *testing.T) {
 		f := &fakeUI{pickDir: "D", pickOK: true, confirmOK: true}
 		planDestinations(m, []string{"a.zip"}, f.pick, f.confirm)
 		if (f.pickCalls == 1) != (m.Dest == DestChoose) {
-			t.Errorf("%s: selector llamado %d veces", m.ID, f.pickCalls)
+			t.Errorf("%s: picker called %d times", m.ID, f.pickCalls)
 		}
 	}
 }
@@ -170,49 +170,49 @@ func TestMultipleArchivesDestinations(t *testing.T) {
 	f := &fakeUI{pickOK: true, confirmOK: true}
 	d, _ := plan("carpeta", f, filepath.Join("x", "A.zip"), filepath.Join("y", "B.7z"))
 	if len(d) != 2 || d[0] != filepath.Join("x", "A") || d[1] != filepath.Join("y", "B") {
-		t.Errorf("una carpeta por archivo: %v", d)
+		t.Errorf("one folder per file: %v", d)
 	}
 	f = &fakeUI{pickDir: "Z", pickOK: true, confirmOK: true}
 	d, _ = plan("elegir-liberar", f, "A.zip", "B.zip")
 	if len(d) != 2 || d[0] != "Z" || d[1] != "Z" || f.pickCalls != 1 {
-		t.Errorf("destino elegido común: %v (%d selecciones)", d, f.pickCalls)
+		t.Errorf("shared chosen destination: %v (%d picks)", d, f.pickCalls)
 	}
 }
 
 func TestMenuHasSixActionsMatchingModes(t *testing.T) {
 	if len(menuItems) != 6 {
-		t.Fatalf("el submenú debe tener 6 acciones, tiene %d", len(menuItems))
+		t.Fatalf("the submenu must have 6 actions, it has %d", len(menuItems))
 	}
 	keys := map[string]bool{}
 	var prev string
 	for i, it := range menuItems {
 		if keys[it.key] {
-			t.Errorf("clave duplicada %s", it.key)
+			t.Errorf("duplicate key %s", it.key)
 		}
 		keys[it.key] = true
 		if it.key <= prev {
-			t.Errorf("las claves deben ordenarse alfabéticamente: %s tras %s", it.key, prev)
+			t.Errorf("keys must be in alphabetical order: %s after %s", it.key, prev)
 		}
 		prev = it.key
 		m, ok := ParseMode(it.mode)
 		if !ok || m != modes[i] {
-			t.Errorf("acción %d (%s) no corresponde al modo %s", i+1, it.key, modes[i].ID)
+			t.Errorf("action %d (%s) does not match mode %s", i+1, it.key, modes[i].ID)
 		}
 		if it.separatorUp != (i == 3) {
-			t.Errorf("el separador debe preceder solo al primer elemento destructivo (acción %d)", i+1)
+			t.Errorf("the separator must precede only the first destructive item (action %d)", i+1)
 		}
 	}
 	wantLabels := []string{
-		"Extraer aquí",
-		"Extraer en una carpeta con el nombre del archivo",
-		"Elegir destino…",
-		"Extraer aquí y liberar original",
-		"Extraer en una carpeta con el nombre del archivo y liberar original",
-		"Elegir destino y liberar original",
+		"Extract here",
+		"Extract to a folder named after the archive",
+		"Choose destination…",
+		"Extract here and free the original",
+		"Extract to a folder named after the archive and free the original",
+		"Choose destination and free the original",
 	}
 	for i, l := range wantLabels {
 		if menuItems[i].label != l {
-			t.Errorf("etiqueta %d: %q", i+1, menuItems[i].label)
+			t.Errorf("label %d: %q", i+1, menuItems[i].label)
 		}
 	}
 }
@@ -228,13 +228,13 @@ func TestRegistryValues(t *testing.T) {
 			if v.name == "Icon" {
 				iconCount++
 				if v.value != exe+",0" {
-					t.Errorf("%s: Icon debe ser una ruta de recurso sin comillas: %q", ext, v.value)
+					t.Errorf("%s: Icon must be an unquoted resource path: %q", ext, v.value)
 				}
 			}
 			if v.path == root && v.name == "MUIVerb" {
 				mains++
 				if v.value != "ExtractLight" {
-					t.Errorf("%s: elemento principal %q", ext, v.value)
+					t.Errorf("%s: main item %q", ext, v.value)
 				}
 			}
 			if strings.HasSuffix(v.path, `\command`) {
@@ -247,23 +247,23 @@ func TestRegistryValues(t *testing.T) {
 				hasSub = true
 			}
 			if strings.Contains(v.path, "ExtendedSubCommandsKey") {
-				t.Errorf("%s: no debe usarse ExtendedSubCommandsKey", ext)
+				t.Errorf("%s: ExtendedSubCommandsKey must not be used", ext)
 			}
 		}
 		if !hasSub {
-			t.Errorf("%s: falta SubCommands en el elemento principal", ext)
+			t.Errorf("%s: SubCommands is missing from the main item", ext)
 		}
 		if mains != 1 {
-			t.Errorf("%s: debe haber un único elemento principal, hay %d", ext, mains)
+			t.Errorf("%s: there must be a single main item, got %d", ext, mains)
 		}
 		if iconCount != len(menuItems)+1 {
-			t.Errorf("%s: debe haber un icono en el elemento principal y en las seis acciones, hay %d", ext, iconCount)
+			t.Errorf("%s: there must be an icon on the main item and on the six actions, got %d", ext, iconCount)
 		}
 		if cmds != 6 {
-			t.Errorf("%s: debe haber 6 comandos, hay %d", ext, cmds)
+			t.Errorf("%s: there must be 6 commands, got %d", ext, cmds)
 		}
-		// Cada comando pasa el modo correcto y la ruta citada; la verificación
-		// consulta exactamente las claves escritas.
+		// Each command passes the right mode and the quoted path; the verification
+		// reads exactly the keys that were written.
 		written := map[string]string{}
 		for _, v := range vals {
 			if v.name == "" {
@@ -274,7 +274,7 @@ func TestRegistryValues(t *testing.T) {
 			got, ok := written[menuCommandPath(ext, it)]
 			want := `"` + exe + `" ` + it.mode + ` "%1"`
 			if !ok || got != want {
-				t.Errorf("%s/%s: comando %q; quiero %q", ext, it.key, got, want)
+				t.Errorf("%s/%s: command %q; want %q", ext, it.key, got, want)
 			}
 		}
 	}
@@ -284,20 +284,20 @@ func TestOnlyOneTopLevelEntryPerExtensionAndLegacyCleanup(t *testing.T) {
 	for _, ext := range archiveExtensions {
 		for _, v := range menuRegistryValues(ext, "x.exe") {
 			if !strings.HasPrefix(v.path, menuRoot(ext)) {
-				t.Errorf("%s: clave fuera del elemento principal: %s", ext, v.path)
+				t.Errorf("%s: key outside the main item: %s", ext, v.path)
 			}
 		}
 		legacy := menuLegacyPaths(ext)
 		if legacy[0] != menuRoot(ext) {
-			t.Errorf("%s: la desinstalación debe borrar la raíz del menú", ext)
+			t.Errorf("%s: uninstall must delete the menu root", ext)
 		}
 	}
-	// Las claves antiguas de 1.4.0 ("2aqui-liberar") quedan dentro de la raíz
-	// que se borra antes de registrar, así que no pueden sobrevivir.
+	// The old 1.4.0 keys ("2aqui-liberar") live inside the root that is deleted
+	// before registering, so they cannot survive.
 	for _, ext := range archiveExtensions {
 		old := menuRoot(ext) + `\shell\2aqui-liberar`
 		if !strings.HasPrefix(old, menuLegacyPaths(ext)[0]) {
-			t.Errorf("%s: clave antigua fuera de la limpieza", ext)
+			t.Errorf("%s: old key outside the cleanup", ext)
 		}
 	}
 }
@@ -308,19 +308,19 @@ func TestConfirmFirstTimeOnly(t *testing.T) {
 	ask := func(ans bool) func() bool { return func() bool { calls++; return ans } }
 
 	if confirmFirstTime(marker, ask(false)) || calls != 1 {
-		t.Fatal("rechazar no debe continuar")
+		t.Fatal("rejecting must not continue")
 	}
 	if confirmFirstTime(marker, ask(false)) || calls != 2 {
-		t.Fatal("tras rechazar debe volver a preguntar")
+		t.Fatal("must ask again after a rejection")
 	}
 	if !confirmFirstTime(marker, ask(true)) || calls != 3 {
-		t.Fatal("aceptar debe continuar")
+		t.Fatal("accepting must continue")
 	}
 	if !confirmFirstTime(marker, ask(false)) || calls != 3 {
-		t.Fatal("tras aceptar no debe volver a preguntar")
+		t.Fatal("must not ask again after accepting")
 	}
-	// Sin marca posible, pregunta siempre.
+	// With no possible marker, it always asks.
 	if !confirmFirstTime("", ask(true)) || calls != 4 || !confirmFirstTime("", ask(true)) || calls != 5 {
-		t.Fatal("sin marca debe preguntar cada vez")
+		t.Fatal("must ask every time without a marker")
 	}
 }

@@ -1,30 +1,30 @@
-# Lista de comprobación antes de publicar ExtractLight
+# ExtractLight pre-release checklist
 
-Esta carpeta contiene el código fuente preparado para una compilación de validación. No se debe anunciar como versión estable hasta completar las pruebas siguientes en Windows real.
+This folder holds source code prepared for a validation build. It should not be announced as a stable release until the following tests are done on real Windows.
 
-## Bloqueantes de publicación
+## Release blockers
 
-- [x] Elegir y añadir una licencia del proyecto: MIT (`LICENSE`). Revisar las licencias de las dependencias antes de publicar.
-- [ ] Ejecutar `go mod tidy`, revisar `go.mod` y `go.sum` y confirmar las licencias de dependencias.
-- [ ] Compilar el instalador en Windows 10 y Windows 11 x64 con Go 1.24 o superior; comprobar que `ExtractLight-Setup.exe` contiene `RT_GROUP_ICON` y que Windows muestra el icono en el propio EXE.
-- [ ] Instalar, comprobar las seis acciones del submenú (y que cada una ejecuta su modo y destino) y desinstalar; confirmar que no quedan claves antiguas en `HKCU\\Software\\Classes\\SystemFileAssociations\\<ext>\\shell`.
-- [ ] Confirmar el comportamiento en el menú compacto de Windows 11 y en «Mostrar más opciones».
-- [ ] Probar archivos ZIP, RAR, RAR multipartes, 7z, TAR y flujos comprimidos anunciados.
-- [ ] Probar archivos cifrados, contraseñas incorrectas, nombres Unicode, rutas largas y lotes de varios archivos.
-- [ ] Verificar con hashes que los archivos comprimidos originales permanecen byte a byte intactos tras éxito, cancelación y error.
-- [ ] Probar destinos con archivos existentes (deben conservarse sin sobrescritura), permisos limitados, poco espacio y rutas con enlaces/junctions.
-- [ ] Comprobar en Windows real el selector nativo: cancelarlo no extrae ni pide confirmación; elegir carpeta extrae allí.
-- [ ] Probar los tres modos destructivos: la confirmación aparece siempre, «No» no toca el original, y en NTFS el espacio se libera progresivamente (medir espacio libre durante la extracción). Probar también en un disco FAT/exFAT.
-- [ ] Probar un destructivo con colisión de archivos ya existentes en el destino: el original puede quedar parcialmente consumido (limitación conocida, ver abajo).
-- [ ] Probar que el elemento principal y las seis acciones del submenú muestran el icono integrado del ejecutable, además del separador y las etiquetas.
-- [ ] Revisar el comportamiento de cancelación y la limpieza de archivos parcialmente extraídos.
-- [ ] Firmar digitalmente el instalador y el ejecutable antes de distribuirlos públicamente.
-- [ ] Definir un canal de soporte y una política de comunicación de vulnerabilidades.
+- [x] Choose and add a project license: MIT (`LICENSE`). Review dependency licenses before publishing.
+- [ ] Run `go mod tidy`, review `go.mod` and `go.sum` and confirm dependency licenses.
+- [ ] Build the installer on Windows 10 and 11 x64 with Go 1.24 or later; check that `ExtractLight-Setup.exe` contains `RT_GROUP_ICON` and that Windows shows the icon on the EXE.
+- [ ] Install, check the six submenu actions (each running its mode and destination) and uninstall; confirm no old keys remain in `HKCU\Software\Classes\SystemFileAssociations\<ext>\shell`.
+- [ ] Confirm behavior in the Windows 11 compact menu and in "Show more options".
+- [ ] Test the advertised ZIP, RAR, multipart RAR, 7z, TAR and compressed stream formats.
+- [ ] Test encrypted files, wrong passwords, Unicode names, long paths and batches of several files.
+- [ ] Verify with hashes that original archives stay byte-for-byte intact after success, cancel and error.
+- [ ] Test destinations with existing files (must not be overwritten), limited permissions, low space and links/junctions.
+- [ ] Check the native picker on real Windows: cancelling neither extracts nor asks for confirmation; choosing a folder extracts there.
+- [ ] Test the three destructive modes: the first-time warning appears, "No" leaves the original untouched, and on NTFS space is freed progressively (measure free space during extraction). Also test on a FAT/exFAT disk.
+- [ ] Test a destructive extraction that collides with existing files at the destination: the original may be partially consumed (known limitation below).
+- [ ] Check that the main item and the six actions show the embedded icon, plus the separator and labels.
+- [ ] Review cancellation behavior and cleanup of partially extracted files.
+- [ ] Code-sign the installer and executable before wide distribution.
+- [ ] Define a support channel and a vulnerability reporting policy.
 
-## Limitaciones conocidas
+## Known limitations
 
-- La integración actual usa verbos estáticos del Registro por usuario. Windows 11 puede agruparlos en «Mostrar más opciones» según la versión del Explorador.
-- El instalador incluido en este repositorio se compila para Windows x64; no se ha preparado un paquete ARM64.
-- En una extracción destructiva, si un archivo de salida ya existe, la extracción se detiene con error (no se sobrescribe) pero el original puede haber sido consumido en parte: no se comprueban colisiones antes de empezar.
-- La versión 1.5.0 se verificó con compilación cruzada y pruebas en Linux usando un sustituto del motor de extracción, porque el entorno de preparación no podía descargar las dependencias de Go. El motor real y la integración con Explorer no se han probado.
-- `go.sum` del paquete está incompleto; `build_windows.bat` y el CI ejecutan `go mod tidy` para completarlo.
+- The integration uses static per-user registry verbs. Windows 11 may group them under "Show more options" depending on the Explorer version.
+- The installer is built for Windows x64; there is no ARM64 package.
+- In destructive extraction, if an output file already exists, extraction stops with an error (nothing is overwritten) but the original may already be partly consumed: collisions are not checked in advance.
+- Version 1.5.0 was verified with cross-compilation and Linux tests using a stand-in for the extraction engine. The real engine and the Explorer integration were not tested then.
+- The packaged `go.sum` is incomplete; `build_windows.bat` and CI run `go mod tidy` to complete it.

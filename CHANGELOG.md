@@ -1,69 +1,74 @@
-# Historial de cambios
+# Changelog
 
-## 1.5.3 - Publicación: manifiesto propio y avisos coherentes
+## Unreleased
 
-- El manifiesto pasa a declarar consciencia de DPI de sistema (`system`), que es la que asume el diseño: toda la interfaz se calcula una vez con el DPI del sistema y Windows escala la ventana completa en monitores con otra escala. Antes se declaraba `permonitorv2,system`, que activaba el modo por monitor sin que el código lo gestionara.
-- El manifiesto y la versión se generan desde `winres.json` con `go-winres make`; el script y la CI usan ese archivo en lugar de `go-winres simply`. Se mantienen el icono, la descripción, el nivel de ejecución y los controles comunes v6.
-- Nuevo logo e icono: una pluma blanca sobre una ficha verde redondeada. La compilación lo regenera con `tools/icon`.
-- El aviso ámbar del progreso destructivo ya no promete liberación progresiva incondicional: indica que ocurre «si el formato y el disco lo permiten», en línea con la confirmación y la documentación.
-- El aviso de la extracción destructiva aclara que el espacio se libera poco a poco mientras extrae, salvo en formatos o discos que no lo permiten.
-- Versión 1.5.3.0 en el ejecutable y en Aplicaciones instaladas.
+- The app, documentation and source comments are now in English.
+- "Support on Ko-fi" button at the end of setup, in the post-install notice and in the management window. It only opens the browser when clicked.
+- New README with banner, badges, illustrative animation and one-command install.
+- Issue templates for bugs and feature requests.
 
-## 1.5.2 - Identidad visual y recursos de icono
+## 1.5.3 - Release: own manifest and consistent notices
 
-- Nueva identidad: un bloque macizo con una ranura de luz, legible a 16 px y sin contenedor, borde ni sombra. El icono se genera por código en `tools/icon` (geometría con antialiasing) en nueve tamaños, incluidos 20 y 40 px para escalados del 125 % y 150 %.
-- Interfaz plana y nativa: una sola superficie, un acento, Segoe UI y ninguna etiqueta publicitaria. La ventana sigue el tema claro/oscuro del sistema y la barra de título se ajusta con DWM.
-- El progreso usa una barra propia de 6 px: pista, tramo procesado y, en modo destructivo, el espacio ya devuelto al disco en otro tono. Añade porcentaje, velocidad, tiempo restante y un aviso ámbar solo cuando el original se va a borrar.
-- El asistente de instalación muestra los cuatro pasos reales con su estado (`○`, `•`, `✓`, `✗`, `–`), sin barras simuladas, y el acceso directo es opcional.
-- Se declara la consciencia de DPI de sistema y todo el diseño se escala desde el DPI del sistema; en monitores con otra escala Windows ajusta la ventana completa.
-- Se corrige `ExtractName` en Windows: `filepath.Base` interpretaba `a:b.zip` como una ruta con volumen y devolvía `b.zip`.
-- El acceso directo del escritorio usa la carpeta conocida del sistema, también cuando OneDrive redirige las carpetas del perfil.
-- `humanBytes` muestra también TB.
-- Los valores `Icon` del menú contextual guardan la ruta del ejecutable sin comillas y el índice del recurso (`,0`), no una línea de comandos.
-- La instalación comprueba que el ejecutable contiene el icono y verifica la ruta de icono escrita en el elemento principal y en cada acción.
-- La compilación elimina cualquier `.syso` previo y genera uno nuevo desde `ExtractLight.ico` con `go-winres`; el ejecutable resultante incluye el recurso de icono, el manifiesto y la versión.
-- El script fija `GOOS=windows`, `GOARCH=amd64` y `CGO_ENABLED=0` al compilar, por lo que una instalación de Go que se identifique como `windows/386` genera igualmente el ejecutable Windows x64.
+- The manifest now declares system DPI awareness, which is what the design assumes: the interface is measured once with the system DPI and Windows scales the whole window on monitors with a different scale. It previously declared `permonitorv2,system`, enabling per-monitor mode without the code handling it.
+- The manifest and version are generated from `winres.json` with `go-winres make`, in both the script and CI, instead of `go-winres simply`. Icon, description, execution level and common controls v6 are unchanged.
+- New logo and icon: a white feather on a rounded green tile, redrawn on each build with `tools/icon`.
+- The amber notice in destructive progress no longer promises unconditional progressive freeing: it says it happens "if the format and disk allow it", matching the confirmation and documentation.
+- The destructive warning states that space is freed gradually while extracting, except on formats or disks that do not allow it.
+- Version 1.5.3.0 in the executable and in Installed apps.
 
-## 1.5.1 — Corrección del submenú
+## 1.5.2 - Visual identity and icon resources
 
-- El elemento «ExtractLight» se abría como una acción simple y Windows mostraba «Este archivo no tiene una aplicación asociada». El submenú se registra ahora con subclaves `shell` anidadas y `SubCommands` en lugar de `ExtendedSubCommandsKey`.
-- El icono se indica también en cada acción del submenú.
+- New identity: a solid block with a slot of light, legible at 16 px. The icon is generated in code by `tools/icon` in nine sizes, including 20 and 40 px for 125% and 150% scaling.
+- Flat native interface: one surface, one accent, Segoe UI. The window follows the system light/dark theme and the title bar is adjusted through DWM.
+- Custom 6 px progress bar: track, processed part and, in destructive mode, the space already returned to disk in another shade. Adds percentage, speed, time left and an amber notice only when the original will be deleted.
+- The setup wizard shows the four real steps with their state (`○`, `•`, `✓`, `✗`, `–`), with no simulated bars; the shortcut is optional.
+- System DPI awareness is declared and the layout scales from the system DPI.
+- Fixed `ExtractName` on Windows: `filepath.Base` read `a:b.zip` as a path with a volume and returned `b.zip`.
+- The desktop shortcut uses the system's known folder, also when OneDrive redirects profile folders.
+- `humanBytes` also shows TB.
+- Context menu `Icon` values store the unquoted executable path and resource index (`,0`), not a command line.
+- Setup checks that the executable contains the icon and verifies the icon path written for the main item and each action.
+- The build removes any old `.syso` and generates a new one from `ExtractLight.ico` with `go-winres`.
+- The build script sets `GOOS=windows`, `GOARCH=amd64` and `CGO_ENABLED=0`, so a Go install reporting `windows/386` still produces a Windows x64 executable.
 
-## 1.5.0 — Seis acciones: tres destinos en modo normal y destructivo
+## 1.5.1 - Submenu fix
 
-- El submenú de ExtractLight pasa a tener seis acciones en dos grupos: *Extraer aquí*, *Extraer en una carpeta con el nombre del archivo*, *Elegir destino…* y sus tres variantes «… y liberar original».
-- Nuevos modos de línea de comandos: `carpeta`, `elegir`, `carpeta-liberar`, `elegir-liberar` (se mantienen `aqui` y `aqui-liberar`). La lógica de modos, destinos y entradas del Registro se centraliza en `modes.go`.
-- «Elegir destino» usa el selector de carpetas nativo de Windows. Cancelarlo termina sin extraer y sin pedir confirmación.
-- El aviso destructivo se aplica a las tres acciones destructivas, se muestra solo la primera vez que se acepta (se recuerda en `%APPDATA%\\ExtractLight`), se pide después de elegir el destino y tiene «No» como botón por defecto; el texto advierte de que no es reversible.
-- La carpeta automática quita también `.tar.*` y `.partN`, sustituye caracteres no válidos en Windows y evita nombres reservados.
-- Con varios archivos seleccionados, «carpeta con el nombre del archivo» crea una carpeta por archivo.
-- Instalación, verificación y desinstalación comparten una única lista de entradas del Registro; se corrige la verificación final, que seguía comprobando claves de la 1.2.0. Se añade separador antes del grupo destructivo.
-- Corrección: `ui_windows.go` importaba `path/filepath` sin usarlo y no compilaba para Windows.
-- Se añaden pruebas automáticas (`modes_test.go`).
-- No se ha modificado el motor de extracción (`extract.go`, `extract_generic.go`, `punch_*.go`) salvo mover `ExtractName`.
+- The "ExtractLight" item opened as a plain action and Windows reported that the file had no associated app. The submenu is now registered with nested `shell` subkeys and `SubCommands` instead of `ExtendedSubCommandsKey`.
+- The icon is also set on each submenu action.
 
-## 1.4.0 — Extracción dual compacta
+## 1.5.0 - Six actions: three destinations in normal and destructive mode
 
-- El submenú contextual se simplifica a dos acciones: extracción normal y extracción destructiva.
-- La extracción normal conserva intacto el archivo comprimido.
-- La extracción destructiva libera progresivamente bloques ya consumidos cuando el formato y el sistema de archivos lo permiten; al completar correctamente elimina el resto del original.
-- Se solicita confirmación antes de consumir el archivo original.
-- La ventana de progreso distingue entre espacio procesado y espacio liberado.
-- Se mantiene la protección contra sobrescritura y la validación de rutas de salida.
+- The submenu now has six actions in two groups: extract here, to a folder named after the archive, or to a chosen destination, plus their three "free the original" variants.
+- New command-line modes: `carpeta`, `elegir`, `carpeta-liberar`, `elegir-liberar` (`aqui` and `aqui-liberar` are kept). Mode, destination and registry logic is centralized in `modes.go`.
+- "Choose destination" uses the native Windows folder picker. Cancelling it ends without extracting or asking for confirmation.
+- The destructive warning applies to all three destructive actions, is shown only until first accepted (remembered in `%APPDATA%\ExtractLight`), appears after the destination is chosen and defaults to "No".
+- The automatic folder name also strips `.tar.*` and `.partN`, replaces characters invalid on Windows and avoids reserved names.
+- With several files selected, "folder named after the archive" creates one folder per file.
+- Install, verify and uninstall share a single list of registry entries; fixed the final check, which still looked for 1.2.0 keys. Added a separator before the destructive group.
+- Fixed: `ui_windows.go` imported `path/filepath` without using it and did not compile for Windows.
+- Added automated tests (`modes_test.go`).
+- The extraction engine (`extract.go`, `extract_generic.go`, `punch_*.go`) was not changed apart from moving `ExtractName`.
 
+## 1.4.0 - Compact dual extraction
 
-## 1.3.0 — Revisión de seguridad y preparación de publicación
+- The context submenu is reduced to two actions: normal and destructive extraction.
+- Normal extraction leaves the archive untouched.
+- Destructive extraction progressively frees consumed blocks when the format and filesystem allow it, and deletes the rest of the original on success.
+- Confirmation is requested before consuming the original.
+- The progress window distinguishes processed from freed space.
+- Overwrite protection and output path validation are kept.
 
-- La extracción conserva el archivo comprimido original; ya no perfora ni elimina el origen.
-- Los comprimidos se abren en modo de solo lectura.
-- Se valida la ruta de salida y se rechazan enlaces simbólicos preexistentes dentro del destino.
-- La ventana de progreso informa de forma explícita de que el original se conserva.
-- La ventana de progreso deja de forzarse siempre en primer plano.
-- Se limpia y actualiza la documentación para reflejar el comportamiento real.
-- Se añade un flujo de CI para probar, analizar y compilar en Windows con Go 1.24.
+## 1.3.0 - Security review and release preparation
+
+- Extraction keeps the original archive; the source is no longer punched or deleted.
+- Archives are opened read-only.
+- The output path is validated and pre-existing symbolic links inside the destination are rejected.
+- The progress window states that the original is kept and is no longer always on top.
+- Documentation updated to match actual behavior.
+- Added a CI workflow to test, vet and build on Windows with Go 1.24.
 
 ## 1.2.0
 
-- Menú contextual en cascada con tres acciones.
-- Icono y paleta verde bosque / lima.
-- Ventana de progreso con identidad visual ExtractLight.
+- Cascading context menu with three actions.
+- Forest green / lime icon and palette.
+- Progress window with ExtractLight visual identity.

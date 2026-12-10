@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// Versión de Linux: solo sirve para probar el motor sin Windows.
+// Linux version: only used to test the engine without Windows.
 func enableSparse(f *os.File) bool { return true }
 
 func punchHole(f *os.File, off, end int64) error {

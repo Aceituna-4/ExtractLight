@@ -3,5 +3,5 @@
 *.test
 *.out
 
-# Se regenera en cada compilación desde ExtractLight.ico.
+# Regenerated on every build from ExtractLight.ico.
 rsrc_windows_*.syso

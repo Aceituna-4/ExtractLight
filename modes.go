@@ -9,29 +9,29 @@ import (
 	"strings"
 )
 
-// Este archivo concentra la lógica común a todas las plataformas: los seis
-// modos del menú, el cálculo de destinos y la definición de las entradas del
-// registro de Windows. No depende de la API de Windows, así que se puede probar
-// con "go test" en cualquier sistema.
+// This file holds the logic shared by all platforms: the six menu modes, how
+// destinations are computed and the definition of the Windows registry
+// entries. It does not depend on the Windows API, so it can be tested
+// with "go test" on any system.
 
-// DestKind indica dónde se extrae.
+// DestKind says where to extract.
 type DestKind int
 
 const (
-	DestHere   DestKind = iota // junto al archivo comprimido
-	DestFolder                 // en una carpeta con el nombre del archivo
-	DestChoose                 // en una carpeta elegida con el selector nativo
+	DestHere   DestKind = iota // next to the archive
+	DestFolder                 // into a folder named after the archive
+	DestChoose                 // into a folder chosen with the native picker
 )
 
-// Mode es una de las seis acciones del submenú.
+// Mode is one of the six submenu actions.
 type Mode struct {
-	ID          string // argumento de línea de comandos que escribe el registro
+	ID          string // command-line argument written to the registry
 	Dest        DestKind
-	Destructive bool // true: el original se consume progresivamente
+	Destructive bool // true: the original is progressively consumed
 }
 
-// Los tres primeros identificadores ya existían (1.2.0 / 1.4.0); los sufijos
-// "-liberar" son la variante destructiva de cada destino.
+// The first three identifiers already existed (1.2.0 / 1.4.0); the "-liberar"
+// ("free") suffix marks the destructive variant of each destination.
 var modes = []Mode{
 	{"aqui", DestHere, false},
 	{"carpeta", DestFolder, false},
@@ -41,7 +41,7 @@ var modes = []Mode{
 	{"elegir-liberar", DestChoose, true},
 }
 
-// ParseMode traduce el argumento de la línea de comandos a un modo.
+// ParseMode turns the command-line argument into a mode.
 func ParseMode(id string) (Mode, bool) {
 	for _, m := range modes {
 		if m.ID == id {
@@ -51,7 +51,7 @@ func ParseMode(id string) (Mode, bool) {
 	return Mode{}, false
 }
 
-// ---- Nombre de la carpeta automática ------------------------------------
+// ---- Automatic folder name ----------------------------------------------
 
 var (
 	reVol       = regexp.MustCompile(`(?i)\.part0*1$`)
@@ -63,16 +63,16 @@ var (
 	}
 )
 
-// ExtractName devuelve el nombre de la carpeta para "extraer en una carpeta con
-// el nombre del archivo": el nombre del comprimido sin su extensión.
+// ExtractName returns the folder name for "extract into a folder named after
+// the archive": the archive name without its extension.
 //
-//	Fotos.zip         -> Fotos
-//	Datos.tar.gz      -> Datos
-//	Libro.part1.rar   -> Libro
+//	Photos.zip        -> Photos
+//	Data.tar.gz       -> Data
+//	Book.part1.rar    -> Book
 func ExtractName(archivePath string) string {
-	// path.Base, no filepath.Base: en Windows filepath.Base interpreta "a:b.zip"
-	// como una ruta con volumen ("a:") y devuelve solo "b.zip". Aquí el nombre es
-	// un nombre de archivo, no una ruta, así que el ":" debe acabarse sustituyendo.
+	// path.Base, not filepath.Base: on Windows filepath.Base reads "a:b.zip" as a
+	// path with a volume ("a:") and returns just "b.zip". Here it is a file name,
+	// not a path, so the ":" must end up being replaced.
 	base := path.Base(strings.ReplaceAll(archivePath, `\`, "/"))
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
@@ -84,7 +84,7 @@ func ExtractName(archivePath string) string {
 	stem = strings.TrimRight(stem, " .")
 	stem = strings.TrimLeft(stem, " ")
 	if stem == "" {
-		return "Extraido"
+		return "Extracted"
 	}
 	if reReserved.MatchString(stem) {
 		stem += "_"
@@ -92,8 +92,8 @@ func ExtractName(archivePath string) string {
 	return stem
 }
 
-// destinationFor calcula la carpeta de salida de un archivo. chosen solo se
-// usa con DestChoose.
+// destinationFor computes the output folder for a file. chosen is only used
+// with DestChoose.
 func destinationFor(m Mode, archive, chosen string) string {
 	switch m.Dest {
 	case DestFolder:
@@ -105,21 +105,21 @@ func destinationFor(m Mode, archive, chosen string) string {
 	}
 }
 
-// planDestinations resuelve, en este orden y sin tocar ningún archivo:
-//  1. el destino (con el selector nativo si el modo lo pide);
-//  2. la confirmación, solo si el modo es destructivo.
+// planDestinations resolves, in this order and without touching any file:
+//  1. the destination (with the native picker if the mode asks for it);
+//  2. the confirmation, only if the mode is destructive.
 //
-// Devuelve un destino por archivo. ok es false si el usuario canceló el
-// selector o rechazó la confirmación: en ese caso no debe empezar nada.
-// pick y confirm se inyectan para poder probar la lógica sin interfaz.
+// It returns one destination per file. ok is false if the user cancelled the
+// picker or rejected the confirmation: in that case nothing must start.
+// pick and confirm are injected so the logic can be tested without a UI.
 func planDestinations(m Mode, archives []string, pick func(title string) (string, bool), confirm func() bool) (dests []string, ok bool) {
 	chosen := ""
 	if m.Dest == DestChoose {
-		title := "Elige la carpeta donde extraer"
+		title := "Choose the folder to extract to"
 		if len(archives) == 1 {
 			title += " " + filepath.Base(archives[0])
 		} else {
-			title = fmt.Sprintf("%s los %d archivos", title, len(archives))
+			title = fmt.Sprintf("%s (%d files)", title, len(archives))
 		}
 		d, picked := pick(title)
 		if !picked || d == "" {
@@ -136,66 +136,66 @@ func planDestinations(m Mode, archives []string, pick func(title string) (string
 	return dests, true
 }
 
-// ---- Menú contextual de Windows ------------------------------------------
+// ---- Windows context menu -------------------------------------------------
 
 const (
 	shellBase = `Software\Classes\SystemFileAssociations\`
 	menuKey   = "ExtractLight"
 )
 
-// menuItem es una acción del submenú. El orden de las claves ("1...", "2...")
-// es el orden en que Windows las muestra.
+// menuItem is a submenu action. The order of the keys ("1...", "2...")
+// is the order in which Windows shows them.
 type menuItem struct {
 	key         string
 	label       string
 	mode        string
-	separatorUp bool // línea separadora antes (inicio del grupo destructivo)
+	separatorUp bool // separator line before it (start of the destructive group)
 }
 
 var menuItems = []menuItem{
-	{"1aqui", "Extraer aquí", "aqui", false},
-	{"2carpeta", "Extraer en una carpeta con el nombre del archivo", "carpeta", false},
-	{"3elegir", "Elegir destino…", "elegir", false},
-	{"4aqui-liberar", "Extraer aquí y liberar original", "aqui-liberar", true},
-	{"5carpeta-liberar", "Extraer en una carpeta con el nombre del archivo y liberar original", "carpeta-liberar", false},
-	{"6elegir-liberar", "Elegir destino y liberar original", "elegir-liberar", false},
+	{"1aqui", "Extract here", "aqui", false},
+	{"2carpeta", "Extract to a folder named after the archive", "carpeta", false},
+	{"3elegir", "Choose destination…", "elegir", false},
+	{"4aqui-liberar", "Extract here and free the original", "aqui-liberar", true},
+	{"5carpeta-liberar", "Extract to a folder named after the archive and free the original", "carpeta-liberar", false},
+	{"6elegir-liberar", "Choose destination and free the original", "elegir-liberar", false},
 }
 
-// regValue es un valor del registro; name == "" es el predeterminado.
-// Si dword es true, value es un número decimal que se escribe como REG_DWORD.
+// regValue is a registry value; name == "" is the default value.
+// If dword is true, value is a decimal number written as REG_DWORD.
 type regValue struct {
 	path, name, value string
 	dword             bool
 }
 
-// menuRoot es la clave del elemento principal "ExtractLight" para una extensión.
+// menuRoot is the key of the main "ExtractLight" item for an extension.
 func menuRoot(ext string) string { return shellBase + ext + `\shell\` + menuKey }
 
-// menuCommandPath es la clave \command de una acción.
+// menuCommandPath is the \command key of an action.
 func menuCommandPath(ext string, it menuItem) string {
 	return menuRoot(ext) + `\shell\` + it.key + `\command`
 }
 
-// menuRegistryValues devuelve todos los valores que se escriben para una
-// extensión. La instalación y la verificación usan esta misma lista, de modo
-// que no pueden divergir.
+// menuRegistryValues returns every value written for an extension.
+// Installation and verification use this same list, so they
+// cannot drift apart.
 func menuRegistryValues(ext, exe string) []regValue {
 	quoted := `"` + exe + `"`
-	icon := exe + ",0" // Icon es una ruta de recurso, no una línea de comandos.
+	icon := exe + ",0" // Icon is a resource path, not a command line.
 	root := menuRoot(ext)
 	vals := []regValue{
 		{root, "MUIVerb", appName, false},
 		{root, "Icon", icon, false},
 		{root, "Position", "Bottom", false},
-		{root, "SubCommands", "", false}, // marca el elemento como submenú
+		{root, "SubCommands", "", false}, // marks the item as a submenu
 	}
 	for _, it := range menuItems {
 		verb := root + `\shell\` + it.key
 		vals = append(vals, regValue{verb, "MUIVerb", it.label, false})
 		vals = append(vals, regValue{verb, "Icon", icon, false})
 		if it.separatorUp {
-			// ECF_SEPARATORBEFORE (0x20): línea separadora antes del grupo
-			// destructivo. Si Windows la ignorase, el menú sigue funcionando.
+			// ECF_SEPARATORBEFORE (0x20): separator line before the destructive
+			// group. If Windows ignored it, the menu would still work.
 			vals = append(vals, regValue{verb, "CommandFlags", "32", true})
 		}
 		vals = append(vals, regValue{menuCommandPath(ext, it), "", quoted + " " + it.mode + ` "%1"`, false})
@@ -203,8 +203,8 @@ func menuRegistryValues(ext, exe string) []regValue {
 	return vals
 }
 
-// menuLegacyPaths son las claves de versiones anteriores que hay que eliminar
-// siempre antes de registrar y al desinstalar.
+// menuLegacyPaths are the keys from earlier versions that must always be
+// removed before registering and when uninstalling.
 func menuLegacyPaths(ext string) []string {
 	return []string{menuRoot(ext), `Software\Classes\` + ext + `\shell\` + menuKey}
 }
@@ -214,10 +214,10 @@ var archiveExtensions = []string{
 	".xz", ".txz", ".lz4", ".zst", ".br", ".lz", ".sz", ".s2", ".mz", ".zz",
 }
 
-// ---- Aviso destructivo solo la primera vez --------------------------------
+// ---- Destructive warning, first time only ---------------------------------
 
-// acceptedMarker es el archivo que recuerda que el usuario ya aceptó el aviso
-// de la extracción destructiva. Se borra al desinstalar.
+// acceptedMarker is the file that remembers that the user already accepted the
+// destructive extraction warning. Uninstalling deletes it.
 func acceptedMarker() string {
 	base, err := os.UserConfigDir()
 	if err != nil || base == "" {
@@ -226,9 +226,9 @@ func acceptedMarker() string {
 	return filepath.Join(base, "ExtractLight", "destructivo-aceptado")
 }
 
-// confirmFirstTime muestra el aviso (ask) solo si el usuario no lo ha aceptado
-// antes. Si acepta, lo recuerda en marker. Rechazarlo no se recuerda: volverá
-// a preguntar. Si no se puede guardar la marca, simplemente pregunta cada vez.
+// confirmFirstTime shows the warning (ask) only if the user has not accepted it
+// before. Accepting is remembered in marker. Rejecting is not: it will ask
+// again. If the marker cannot be saved, it simply asks every time.
 func confirmFirstTime(marker string, ask func() bool) bool {
 	if marker != "" {
 		if _, err := os.Stat(marker); err == nil {

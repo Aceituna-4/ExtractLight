@@ -16,21 +16,21 @@ import (
 	"github.com/nwaples/rardecode/v2"
 )
 
-var ErrCancelled = errors.New("extracción cancelada")
+var ErrCancelled = errors.New("extraction cancelled")
 
-// Progress comparte el estado entre el motor y la ventana.
+// Progress shares state between the engine and the window.
 type Progress struct {
-	Total            atomic.Int64 // bytes totales del trabajo tradicional
-	Done             atomic.Int64 // bytes procesados
-	Freed            atomic.Int64 // bytes lógicos/espacio liberados
-	ItemsDone        atomic.Int64 // miembros terminados en el modo RAR reescrito
-	ItemsTotal       atomic.Int64 // miembros totales en el modo RAR reescrito
-	ItemProgress     atomic.Int64 // milésimas de avance del miembro actual (0..1000)
-	ArchiveTotal     atomic.Int64 // tamaño lógico inicial del RAR
-	ArchiveRemaining atomic.Int64 // tamaño lógico actual del RAR
+	Total            atomic.Int64 // total bytes of the regular job
+	Done             atomic.Int64 // bytes processed
+	Freed            atomic.Int64 // logical bytes / space freed
+	ItemsDone        atomic.Int64 // members finished in rewritten-RAR mode
+	ItemsTotal       atomic.Int64 // total members in rewritten-RAR mode
+	ItemProgress     atomic.Int64 // progress of the current member in thousandths (0..1000)
+	ArchiveTotal     atomic.Int64 // initial logical size of the RAR
+	ArchiveRemaining atomic.Int64 // current logical size of the RAR
 	Cancel           atomic.Bool
-	Destructive      bool  // si es true, el origen se consume progresivamente y se elimina al completar
-	base             int64 // bytes de RAR de los archivos ya terminados
+	Destructive      bool  // if true, the source is progressively consumed and deleted on completion
+	base             int64 // RAR bytes of the files already finished
 	mu               sync.Mutex
 	status           string
 }
@@ -39,22 +39,22 @@ func (p *Progress) SetStatus(s string) { p.mu.Lock(); p.status = s; p.mu.Unlock(
 func (p *Progress) Status() string     { p.mu.Lock(); defer p.mu.Unlock(); return p.status }
 
 const (
-	// El espacio se devuelve al disco casi a la vez que se lee: cada 1 MB leído se
-	// libera lo anterior, dejando solo un pequeño margen por detrás del lector.
+	// Space is returned to disk almost as it is read: every 1 MB read frees what
+	// came before, leaving only a small margin behind the reader.
 	punchStep   = 1 << 20
 	punchMargin = 256 << 10
 	readBuffer  = 64 << 10
 )
 
-// consumeFS abre los volúmenes del RAR y va devolviendo al disco lo ya leído.
+// consumeFS opens the RAR volumes and returns what has been read to the disk.
 type consumeFS struct {
 	p        *Progress
 	mu       sync.Mutex
 	maxPos   map[string]int64
 	opened   []string
-	sparse   atomic.Bool // algún volumen admitió liberar espacio
-	armed    atomic.Bool // solo se libera espacio cuando es seguro (ver Extract)
-	noSparse bool        // solo medir lecturas; el archivo se reescribirá con Rar.exe
+	sparse   atomic.Bool // some volume allowed freeing space
+	armed    atomic.Bool // space is only freed when it is safe (see Extract)
+	noSparse bool        // only measure reads; the file will be rewritten with Rar.exe
 }
 
 func (c *consumeFS) Open(name string) (fs.File, error) {
@@ -140,9 +140,9 @@ func (cf *consumeFile) release(upTo int64) {
 		return
 	}
 	if err := punchHole(cf.f, cf.freed, upTo); err != nil {
-		cf.sparse = false // si falla, se sigue extrayendo sin liberar
+		cf.sparse = false // on failure, keep extracting without freeing
 		cf.c.sparse.Store(false)
-		cf.c.p.SetStatus("No se pudo liberar más espacio en este disco; la extracción continúa.")
+		cf.c.p.SetStatus("Could not free more space on this disk; extraction continues.")
 		return
 	}
 	cf.c.p.Freed.Add(upTo - cf.freed)
@@ -156,7 +156,7 @@ func (cf *consumeFile) Close() error {
 	return cf.f.Close()
 }
 
-// volumeSet devuelve los volúmenes conocidos del archivo para calcular el total.
+// volumeSet returns the known volumes of the archive to compute the total.
 func volumeSet(rarPath string) []string {
 	dir := filepath.Dir(rarPath)
 	base := filepath.Base(rarPath)
@@ -206,7 +206,7 @@ func (c cancelReader) Read(b []byte) (int, error) {
 	return c.r.Read(b)
 }
 
-// TotalSize suma el tamaño de todos los volúmenes de un RAR.
+// TotalSize adds up the size of all volumes of a RAR.
 func TotalSize(rarPath string) int64 {
 	var total int64
 	for _, v := range volumeSet(rarPath) {
@@ -217,8 +217,8 @@ func TotalSize(rarPath string) int64 {
 	return total
 }
 
-// CheckPassword mira si el RAR necesita contraseña y si la dada es válida.
-// Solo lee, no libera nada. need=true significa que hay que pedirla (o repetirla).
+// CheckPassword checks whether the RAR needs a password and whether the given one works.
+// It only reads and frees nothing. need=true means it must be asked for (again).
 func CheckPassword(rarPath, password string) (need bool, err error) {
 	opts := []rardecode.Option{rardecode.BufferSize(readBuffer)}
 	if password != "" {
@@ -250,7 +250,7 @@ func CheckPassword(rarPath, password string) (need bool, err error) {
 			return true, nil
 		}
 		if h.Encrypted {
-			// comprobación rápida: leer un poco; con RAR5 una clave mala falla aquí
+			// quick check: read a little; with RAR5 a bad key fails here
 			if _, e := io.CopyN(io.Discard, rr, 64<<10); e != nil && e != io.EOF {
 				if isPasswordErr(e) {
 					return true, nil
@@ -267,10 +267,10 @@ func isPasswordErr(err error) bool {
 		errors.Is(err, rardecode.ErrBadPassword)
 }
 
-// Extract descomprime rarPath en dest liberando el espacio del RAR conforme avanza.
-// Si todo va bien y se pudo liberar espacio, el RAR (ya vaciado) se borra.
-// Con contraseña, no se libera nada hasta que el primer archivo sale entero y con
-// el CRC correcto, para que una contraseña mala no destruya el RAR.
+// Extract unpacks rarPath into dest, freeing the RAR's space as it goes.
+// If all goes well and space could be freed, the (already emptied) RAR is deleted.
+// With a password, nothing is freed until the first file comes out whole and with
+// a correct CRC, so that a wrong password does not destroy the RAR.
 func Extract(rarPath, dest, password string, p *Progress) (err error) {
 	total := TotalSize(rarPath)
 	freedAtStart := p.Freed.Load()
@@ -290,11 +290,11 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 	}
 	defer rr.Close()
 	if !p.Destructive {
-		p.SetStatus("Extrayendo RAR; el original se conservará...")
+		p.SetStatus("Extracting RAR; the original will be kept...")
 	} else if cfs.sparse.Load() {
-		p.SetStatus("Extrayendo y liberando espacio del RAR en tiempo real...")
+		p.SetStatus("Extracting and freeing the RAR's space in real time...")
 	} else {
-		p.SetStatus("Extrayendo. Este disco no permite liberar bloques progresivamente; el RAR se eliminará al finalizar.")
+		p.SetStatus("Extracting. This disk cannot free blocks progressively; the RAR will be deleted at the end.")
 	}
 
 	buf := make([]byte, 1<<20)
@@ -320,9 +320,9 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 			continue
 		}
 		if h.LinkType != 0 {
-			continue // enlaces simbólicos y copias: se omiten por seguridad
+			continue // symlinks and copies: skipped for safety
 		}
-		p.SetStatus("Extrayendo: " + filepath.Base(full))
+		p.SetStatus("Extracting: " + filepath.Base(full))
 		if e := os.MkdirAll(filepath.Dir(full), 0o755); e != nil {
 			return e
 		}
@@ -343,23 +343,23 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 		if !h.ModificationTime.IsZero() {
 			os.Chtimes(full, h.ModificationTime, h.ModificationTime)
 		}
-		cfs.armed.Store(true) // primer archivo correcto: la contraseña es buena
+		cfs.armed.Store(true) // first file is correct: the password is good
 	}
 	rr.Close()
 
 	p.base += total
 	p.Done.Store(p.base)
 	if !p.Destructive {
-		p.SetStatus("Extracción completada; archivo original conservado.")
+		p.SetStatus("Extraction complete; original file kept.")
 		return nil
 	}
-	// En modo destructivo se elimina el resto del conjunto tras completar y validar
-	// todos los miembros. Los bloques ya perforados no se contabilizan dos veces.
-	p.SetStatus("Liberando el espacio restante del RAR...")
+	// In destructive mode the rest of the set is deleted after all members have been
+	// completed and validated. Blocks already punched are not counted twice.
+	p.SetStatus("Freeing the remaining RAR space...")
 	for _, f := range volumeSet(rarPath) {
 		if _, statErr := os.Stat(f); statErr == nil {
 			if removeErr := os.Remove(f); removeErr != nil && !os.IsNotExist(removeErr) {
-				return fmt.Errorf("la extracción terminó, pero no se pudo eliminar el comprimido %s: %w", filepath.Base(f), removeErr)
+				return fmt.Errorf("extraction finished, but the archive %s could not be deleted: %w", filepath.Base(f), removeErr)
 			}
 		} else if !os.IsNotExist(statErr) {
 			return statErr
@@ -372,9 +372,9 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 	if alreadyFreed > total {
 		alreadyFreed = total
 	}
-	// Tras una extracción correcta se elimina cualquier resto no perforado.
-	// Se contabiliza el tamaño lógico que ya no ocupa el archivo, descontando
-	// los bloques recuperados en streaming para no sumar dos veces.
+	// After a successful extraction any unpunched remainder is deleted.
+	// The logical size the file no longer takes up is counted, minus the blocks
+	// recovered while streaming, so nothing is added twice.
 	if remaining := total - alreadyFreed; remaining > 0 {
 		p.Freed.Add(remaining)
 	}
@@ -386,7 +386,7 @@ func explain(err error) error {
 	case errors.Is(err, ErrCancelled):
 		return ErrCancelled
 	case isPasswordErr(err):
-		return errors.New("contraseña incorrecta o que falta")
+		return errors.New("wrong or missing password")
 	}
 	return fmt.Errorf("%w", err)
 }
