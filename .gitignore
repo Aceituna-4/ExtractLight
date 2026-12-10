@@ -1,0 +1,7 @@
+/dist/
+*.exe
+*.test
+*.out
+
+# Se regenera en cada compilación desde ExtractLight.ico.
+rsrc_windows_*.syso

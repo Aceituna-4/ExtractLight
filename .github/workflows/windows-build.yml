@@ -1,0 +1,56 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+
+      - name: Resolve and verify dependencies
+        run: go mod tidy
+
+      - name: Draw the icon
+        run: go run ./tools/icon
+
+      - name: Generate Windows icon and manifest resources
+        run: go run github.com/tc-hib/go-winres@v0.3.3 make --in winres.json --arch amd64 --out rsrc
+
+      - name: Verify generated resource object
+        shell: pwsh
+        run: |
+          if (-not (Test-Path rsrc_windows_amd64.syso)) { throw "Windows resources were not generated" }
+
+      - name: Test
+        run: go test ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go build -trimpath -ldflags="-H windowsgui" -o dist/ExtractLight-Setup.exe .
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExtractLight-Setup-windows-amd64
+          path: dist/ExtractLight-Setup.exe
+          if-no-files-found: error
