@@ -11,7 +11,7 @@
 
 **ExtractLight extracts RAR, ZIP, 7z, TAR and more straight from the Windows Explorer right-click menu, with no main window.** Short on disk space? Its destructive mode frees the archive's space while extracting, when the format and filesystem allow it.
 
-<p align="center"><img src="docs/demo.gif" alt="Illustrative animation of the ExtractLight context menu and progress window" width="800"></p>
+<p align="center"><img src="docs/demo.gif" alt="Illustrative animation of destructive extraction: the ZIP frees disk space while it is extracted and is deleted at the end" width="800"></p>
 
 ## One-command install
 
