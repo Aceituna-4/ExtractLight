@@ -16,14 +16,14 @@ const (
 
 var pDeviceIoControl = syscall.NewLazyDLL("kernel32.dll").NewProc("DeviceIoControl")
 
-// enableSparse marca el archivo como disperso (solo NTFS/ReFS).
+// enableSparse marks the file as sparse (NTFS/ReFS only).
 func enableSparse(f *os.File) bool {
 	var ret uint32
 	r, _, _ := pDeviceIoControl.Call(f.Fd(), fsctlSetSparse, 0, 0, 0, 0, uintptr(unsafe.Pointer(&ret)), 0)
 	return r != 0
 }
 
-// punchHole devuelve al disco el rango [off, end) del archivo.
+// punchHole returns the range [off, end) of the file to the disk.
 func punchHole(f *os.File, off, end int64) error {
 	z := struct{ off, end int64 }{off, end}
 	var ret uint32

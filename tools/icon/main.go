@@ -1,9 +1,9 @@
-// Genera el icono de ExtractLight desde geometría: una pluma blanca ("ligero")
-// sobre una ficha verde redondeada, para que se lea en temas claros y oscuros.
+// Generates the ExtractLight icon from geometry: a white feather ("light")
+// on a rounded green tile, so it reads well on light and dark themes.
 //
-//	go run ./tools/icon   # escribe ExtractLight.ico y ExtractLight-logo.png
+//	go run ./tools/icon   # writes ExtractLight.ico and ExtractLight-logo.png
 //
-// Solo usa la biblioteca estándar.
+// It only uses the standard library.
 package main
 
 import (
@@ -19,11 +19,11 @@ import (
 
 type pt struct{ x, y float64 }
 
-const ss = 4 // supermuestreo por eje
+const ss = 4 // supersampling per axis
 
 type paint = func(x, y int) color.NRGBA
 
-// Todo se define en una rejilla de 32×32 unidades. El raquis es una Bézier.
+// Everything is defined on a 32×32 unit grid. The rachis is a Bézier curve.
 var spine = [4]pt{{5, 29.5}, {11.5, 21}, {16.5, 11}, {28, 3}}
 
 func bezier(u float64) pt {
@@ -35,7 +35,7 @@ func bezier(u float64) pt {
 	}
 }
 
-// at devuelve el punto del raquis en u (0 a 1) desplazado d en perpendicular.
+// at returns the rachis point at u (0 to 1), offset d perpendicularly.
 func at(u, d float64) pt {
 	s := math.Min(math.Max(u, 0), 0.998)
 	p, q := bezier(s), bezier(s+0.002)
@@ -44,7 +44,7 @@ func at(u, d float64) pt {
 	return pt{c.x + (q.y-p.y)/l*d, c.y - (q.x-p.x)/l*d}
 }
 
-// curve interpola pares {u, valor} sin sobrepasarlos (cúbica monótona).
+// curve interpolates {u, value} pairs without overshooting (monotone cubic).
 func curve(k [][2]float64) func(float64) float64 {
 	n := len(k)
 	h, s, m := make([]float64, n-1), make([]float64, n-1), make([]float64, n)
@@ -70,7 +70,7 @@ func curve(k [][2]float64) func(float64) float64 {
 	}
 }
 
-// band es la forma comprendida entre dos anchuras a lo largo del raquis.
+// band is the shape between two widths along the rachis.
 func band(u0, u1 float64, hi, lo func(float64) float64) []pt {
 	const n = 300
 	var a, b []pt
@@ -86,8 +86,8 @@ func symmetric(img *image.NRGBA, r func(float64) float64, u0, u1 float64, col pa
 	fill(img, band(u0, u1, r, func(u float64) float64 { return -r(u) }), col)
 }
 
-// barb pinta un trazo curvo que sale del raquis hacia la punta.
-// radius da el grosor según el avance t (0 a 1).
+// barb paints a curved stroke leaving the rachis towards the tip.
+// radius gives the thickness for progress t (0 to 1).
 func barb(img *image.NRGBA, u, du, from, mid, to float64, radius func(float64) float64, col paint) {
 	k := float64(img.Bounds().Dx()) / 32
 	quad := func(a, b, c, t float64) float64 { return (1-t)*(1-t)*a + 2*(1-t)*t*b + t*t*c }
@@ -105,7 +105,7 @@ func barb(img *image.NRGBA, u, du, from, mid, to float64, radius func(float64) f
 	}
 }
 
-// feather dibuja la pluma barba a barba, sobre la ficha ya pintada con bg.
+// feather draws the feather barb by barb, over the tile already painted with bg.
 func feather(img *image.NRGBA, bg, fg paint) {
 	right := curve([][2]float64{{0.18, 1.2}, {0.30, 2.8}, {0.50, 3.5}, {0.70, 3.2}, {0.86, 2.1}, {0.95, 1.0}, {1, 0}})
 	left := curve([][2]float64{{0.18, 1.8}, {0.28, 4.0}, {0.45, 5.0}, {0.65, 4.6}, {0.82, 3.2}, {0.93, 1.6}, {1, 0}})
@@ -129,12 +129,12 @@ func feather(img *image.NRGBA, bg, fg paint) {
 	}
 	symmetric(img, func(u float64) float64 { return 0.9*(1-u)/0.14 + 0.03 }, 0.86, 1, fg)
 
-	// Plumón suelto en la base: {u, anchura}.
+	// Loose down at the base: {u, width}.
 	for _, d := range [][2]float64{{0.17, -3.8}, {0.145, -2.9}, {0.19, 2.6}, {0.15, 1.8}} {
 		barb(img, d[0], 0.09, 0, d[1]*0.8, d[1], thick(0.2), fg)
 	}
 
-	// Cañón con el extremo redondo.
+	// Quill with a round end.
 	quill := func(u float64) float64 {
 		if u < 0.18 {
 			return 0.55 - 0.09*u/0.18
@@ -144,7 +144,7 @@ func feather(img *image.NRGBA, bg, fg paint) {
 	symmetric(img, quill, 0, 0.30, fg)
 	barb(img, 0, 0, 0, 0, 0, func(float64) float64 { return 0.55 }, fg)
 
-	// Raquis: nace dentro del estandarte.
+	// Rachis: starts inside the vane.
 	shaft := func(x, y int) color.NRGBA { return color.NRGBA{45, 140, 95, 255} }
 	symmetric(img, func(u float64) float64 {
 		if u < 0.46 {
@@ -192,7 +192,7 @@ func tile() []pt {
 func render(size int) *image.NRGBA {
 	big := size * ss
 	img := image.NewNRGBA(image.Rect(0, 0, big, big))
-	// Degradado diagonal: verde bosque abajo, verde claro arriba.
+	// Diagonal gradient: forest green at the bottom, light green at the top.
 	bg := func(x, y int) color.NRGBA {
 		t := (float64(x) + float64(big-y)) / float64(2*big)
 		mix := func(a, b float64) uint8 { return uint8(a + (b-a)*t + 0.5) }
@@ -239,7 +239,7 @@ func main() {
 	offset := 6 + 16*len(sizes)
 	for _, s := range sizes {
 		data := encode(render(s))
-		hdr.Write([]byte{byte(s), byte(s), 0, 0, 1, 0, 32, 0}) // 256 se codifica como 0
+		hdr.Write([]byte{byte(s), byte(s), 0, 0, 1, 0, 32, 0}) // 256 is encoded as 0
 		binary.Write(&hdr, binary.LittleEndian, uint32(len(data)))
 		binary.Write(&hdr, binary.LittleEndian, uint32(offset))
 		offset += len(data)

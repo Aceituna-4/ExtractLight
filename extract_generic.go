@@ -20,18 +20,18 @@ import (
 )
 
 const (
-	// Hole punching solo libera bloques completos. Mantener un margen evita
-	// tocar datos que el decodificador pueda tener pendientes en sus buffers.
+	// Hole punching only frees whole blocks. Keeping a margin avoids touching
+	// data the decoder may still have pending in its buffers.
 	consumeBlock  = int64(64 << 10)
 	consumeMargin = int64(256 << 10)
 	consumeBuf    = 1 << 20
 )
 
-// createOutputFile impide sobrescribir archivos existentes durante la extracción.
+// createOutputFile prevents overwriting existing files during extraction.
 func createOutputFile(filename string, mode os.FileMode) (*os.File, error) {
 	f, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 	if os.IsExist(err) {
-		return nil, fmt.Errorf("ya existe un archivo con ese nombre en el destino: %s", filepath.Base(filename))
+		return nil, fmt.Errorf("a file with that name already exists at the destination: %s", filepath.Base(filename))
 	}
 	return f, err
 }
@@ -73,7 +73,7 @@ func archiveDestination(root, name string) (string, error) {
 		return "", err
 	}
 	if cleanDst != cleanRoot && !strings.HasPrefix(strings.ToLower(cleanDst), strings.ToLower(cleanRoot)+string(os.PathSeparator)) {
-		return "", fmt.Errorf("ruta insegura dentro del archivo: %s", name)
+		return "", fmt.Errorf("unsafe path inside the archive: %s", name)
 	}
 	relPath, relErr := filepath.Rel(cleanRoot, cleanDst)
 	if relErr != nil {
@@ -87,7 +87,7 @@ func archiveDestination(root, name string) (string, error) {
 		current = filepath.Join(current, part)
 		info, statErr := os.Lstat(current)
 		if statErr == nil && info.Mode()&os.ModeSymlink != 0 {
-			return "", fmt.Errorf("ruta insegura: enlace simbólico en destino (%s)", current)
+			return "", fmt.Errorf("unsafe path: symbolic link at the destination (%s)", current)
 		}
 		if statErr != nil && !os.IsNotExist(statErr) {
 			return "", statErr
@@ -96,8 +96,8 @@ func archiveDestination(root, name string) (string, error) {
 	return cleanDst, nil
 }
 
-// consumeStreamReader se usa en TAR y formatos de compresión secuenciales.
-// Libera bloques que ya han pasado por el decodificador y quedan detrás del margen.
+// consumeStreamReader is used for TAR and sequential compression formats.
+// It frees blocks that have already gone through the decoder and are behind the margin.
 type consumeStreamReader struct {
 	f      *os.File
 	p      *Progress
@@ -121,8 +121,8 @@ func (r *consumeStreamReader) Read(b []byte) (int, error) {
 			before := r.p.Freed.Load()
 			alignedPunchRange(r.f, r.freed, upTo, r.p)
 			r.freed += r.p.Freed.Load() - before
-			// Un error de liberación no debe interrumpir la extracción. Se
-			// deja el original intacto en lo que reste y se elimina al final.
+			// A failure to free space must not interrupt the extraction. The
+			// rest of the original is left intact and deleted at the end.
 			if r.freed == 0 && upTo > consumeBlock {
 				r.failed = true
 			}
@@ -138,9 +138,9 @@ func min64(a, b int64) int64 {
 	return b
 }
 
-// ExtractGeneric extrae ZIP, 7z, TAR y variantes comprimidas. El archivo de
-// origen se convierte temporalmente en disperso cuando el sistema de archivos
-// lo permite, liberando solo bloques que el formato ya no necesita.
+// ExtractGeneric extracts ZIP, 7z, TAR and compressed variants. The source
+// file is temporarily made sparse when the filesystem allows it, freeing
+// only blocks the format no longer needs.
 func ExtractGeneric(filename, dest string, p *Progress) error {
 	st, err := os.Stat(filename)
 	if err != nil {
@@ -164,16 +164,16 @@ func ExtractGeneric(filename, dest string, p *Progress) error {
 	if extractErr != nil || !p.Destructive {
 		return extractErr
 	}
-	// Si el formato no permitió perforar todos los bloques, eliminar el archivo
-	// completado libera el resto. Nunca se hace esto en modo normal.
+	// If the format did not allow punching every block, deleting the completed
+	// file frees the rest. This is never done in normal mode.
 	if err := os.Remove(filename); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("extracción completada, pero no se pudo eliminar el original: %w", err)
+		return fmt.Errorf("extraction complete, but the original could not be deleted: %w", err)
 	}
 	remaining := st.Size() - (p.Freed.Load() - freedAtStart)
 	if remaining > 0 {
 		p.Freed.Add(remaining)
 	}
-	p.SetStatus("Extracción completada; espacio del original liberado.")
+	p.SetStatus("Extraction complete; the original's space has been freed.")
 	return nil
 }
 
@@ -194,19 +194,19 @@ func extractSequentialArchive(filename, dest string, p *Progress, size, base int
 	ctx := context.Background()
 	format, stream, err := archives.Identify(ctx, filepath.Base(filename), tracked)
 	if err != nil {
-		return fmt.Errorf("formato no compatible o archivo dañado: %w", err)
+		return fmt.Errorf("unsupported format or damaged file: %w", err)
 	}
 	extractor, ok := format.(archives.Extractor)
 	if !ok {
 		if decompressor, isCompression := format.(archives.Decompressor); isCompression {
 			return extractCompressedStream(filename, dest, decompressor, stream, p, size, base)
 		}
-		return fmt.Errorf("el formato %s no es un archivo extraíble", format.Extension())
+		return fmt.Errorf("the format %s is not an extractable archive", format.Extension())
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
-	p.SetStatus("Leyendo contenido comprimido...")
+	p.SetStatus("Reading compressed content...")
 	handler := func(ctx context.Context, info archives.FileInfo) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -216,7 +216,7 @@ func extractSequentialArchive(filename, dest string, p *Progress, size, base int
 		}
 		name := strings.TrimSpace(info.NameInArchive)
 		if name != "" {
-			p.SetStatus("Extrayendo: " + filepath.Base(name))
+			p.SetStatus("Extracting: " + filepath.Base(name))
 		}
 		dst, err := archiveDestination(dest, name)
 		if err != nil {
@@ -246,7 +246,7 @@ func extractSequentialArchive(filename, dest string, p *Progress, size, base int
 		n, copyErr := io.CopyBuffer(out, cancelReader{r: src, p: p}, make([]byte, consumeBuf))
 		closeErr := out.Close()
 		_ = n
-		p.SetStatus("Extrayendo: " + filepath.Base(name))
+		p.SetStatus("Extracting: " + filepath.Base(name))
 		if copyErr != nil {
 			_ = os.Remove(dst)
 			return copyErr
@@ -259,7 +259,7 @@ func extractSequentialArchive(filename, dest string, p *Progress, size, base int
 	}
 	if err := extractor.Extract(ctx, stream, handler); err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return fmt.Errorf("no hay permisos para escribir en la carpeta de destino: %w", err)
+			return fmt.Errorf("no permission to write to the destination folder: %w", err)
 		}
 		return err
 	}
@@ -271,7 +271,7 @@ func extractSequentialArchive(filename, dest string, p *Progress, size, base int
 }
 
 func extractCompressedStream(filename, dest string, decompressor archives.Decompressor, in io.Reader, p *Progress, size, base int64) error {
-	p.SetStatus("Descomprimiendo: " + filepath.Base(filename))
+	p.SetStatus("Decompressing: " + filepath.Base(filename))
 	reader, err := decompressor.OpenReader(in)
 	if err != nil {
 		return err
@@ -279,7 +279,7 @@ func extractCompressedStream(filename, dest string, decompressor archives.Decomp
 	defer reader.Close()
 	name := strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename))
 	if name == "" || name == "." {
-		return fmt.Errorf("nombre de archivo de salida no válido")
+		return fmt.Errorf("invalid output file name")
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
@@ -364,8 +364,8 @@ func (t *zipReadTracker) ReadAt(b []byte, off int64) (int, error) {
 	used := hi - lo
 	current := t.p.Done.Load()
 	t.p.Done.Store(min64(current+used, t.p.Total.Load()))
-	// archive/zip lee cada miembro como un SectionReader secuencial. Si se
-	// detecta una lectura hacia atrás no se libera más hasta validar el miembro.
+	// archive/zip reads each member as a sequential SectionReader. If a backwards
+	// read is detected, nothing more is freed until the member is validated.
 	if lo < t.lastReadEnd {
 		t.sequential = false
 	} else if hi > t.lastReadEnd {
@@ -395,7 +395,7 @@ func extractZIPProgressive(filename, dest string, p *Progress, size, base int64)
 	tracker := &zipReadTracker{f: f, p: p}
 	zr, err := zip.NewReader(tracker, size)
 	if err != nil {
-		return fmt.Errorf("ZIP dañado o no compatible: %w", err)
+		return fmt.Errorf("damaged or unsupported ZIP: %w", err)
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
@@ -428,19 +428,19 @@ func extractZIPProgressive(filename, dest string, p *Progress, size, base int64)
 		if dst != "" && zf.Mode().IsRegular() && zf.CompressedSize64 > 0 {
 			off, e := zf.DataOffset()
 			if e != nil {
-				return fmt.Errorf("no se pudo localizar el contenido de %s: %w", zf.Name, e)
+				return fmt.Errorf("could not locate the content of %s: %w", zf.Name, e)
 			}
 			end := off + int64(zf.CompressedSize64)
 			if off < 0 || end < off || end > size {
-				return fmt.Errorf("datos ZIP fuera de los límites: %s", zf.Name)
+				return fmt.Errorf("ZIP data out of bounds: %s", zf.Name)
 			}
 			item.offset, item.end = off, end
 			ranges = append(ranges, byteRange{off, end})
 		}
 		items = append(items, item)
 	}
-	// No liberar nada si las entradas solapan sus datos: algunos ZIPs dañados
-	// o creados deliberadamente pueden reutilizar offsets.
+	// Free nothing if entries overlap their data: some damaged or deliberately
+	// crafted ZIPs can reuse offsets.
 	sort.Slice(ranges, func(i, j int) bool { return ranges[i].start < ranges[j].start })
 	for i := 1; i < len(ranges); i++ {
 		if ranges[i].start < ranges[i-1].end {
@@ -465,8 +465,8 @@ func extractZIPProgressive(filename, dest string, p *Progress, size, base int64)
 			continue
 		}
 		if !zf.Mode().IsRegular() {
-			// No crear enlaces ni dispositivos. Sus bloques de datos ya no
-			// hacen falta para ninguna entrada posterior.
+			// Do not create links or devices. Their data blocks are no longer
+			// needed by any later entry.
 			if sparse && item.end > item.offset {
 				alignedPunchRange(f, item.offset, item.end, p)
 			}
@@ -475,7 +475,7 @@ func extractZIPProgressive(filename, dest string, p *Progress, size, base int64)
 		if err := os.MkdirAll(filepath.Dir(item.dst), 0o755); err != nil {
 			return err
 		}
-		p.SetStatus("Extrayendo: " + filepath.Base(item.name))
+		p.SetStatus("Extracting: " + filepath.Base(item.name))
 		if item.end > item.offset {
 			tracker.begin(item.offset, item.end)
 		}
@@ -512,14 +512,14 @@ func extractZIPProgressive(filename, dest string, p *Progress, size, base int64)
 			_ = os.Remove(item.dst)
 			return outCloseErr
 		}
-		p.SetStatus("Liberando datos ya extraídos: " + filepath.Base(item.name))
+		p.SetStatus("Freeing already extracted data: " + filepath.Base(item.name))
 		tracker.finish()
 		_ = n
 		if !zf.Modified.IsZero() {
 			_ = os.Chtimes(item.dst, zf.Modified, zf.Modified)
 		}
 	}
-	p.SetStatus("Finalizando archivo ZIP...")
+	p.SetStatus("Finishing ZIP file...")
 	p.Done.Store(min64(base+size, p.Total.Load()))
 	return nil
 }
@@ -557,10 +557,10 @@ func (t *sevenZipTracker) ReadAt(b []byte, off int64) (int, error) {
 		return n, err
 	}
 
-	// 7z usa ReaderAt/Seek y puede volver a consultar posiciones anteriores.
-	// Por ello no se perfora un flujo mientras se está decodificando. Se
-	// registran los rangos realmente leídos y se liberan al terminar el último
-	// miembro que depende de ese flujo (incluidos los grupos sólidos).
+	// 7z uses ReaderAt/Seek and may go back to earlier positions. That is why a
+	// stream is not punched while it is being decoded. The ranges actually read are
+	// recorded and freed when the last member that depends on that stream is done
+	// (solid groups included).
 	t.mu.Lock()
 	previousBytes := int64(0)
 	for _, run := range t.runs[sid] {
@@ -627,12 +627,12 @@ func sevenZipPackedRange(f *os.File, size int64) (int64, int64, error) {
 		}
 	}
 	if idx < 0 {
-		return 0, 0, fmt.Errorf("no se encontró la cabecera 7z")
+		return 0, 0, fmt.Errorf("7z header not found")
 	}
 	start := int64(idx + 32)
 	offset := binary.LittleEndian.Uint64(buf[idx+12 : idx+20])
 	if offset > uint64(size) || start+int64(offset) > size {
-		return 0, 0, fmt.Errorf("cabecera 7z fuera de los límites")
+		return 0, 0, fmt.Errorf("7z header out of bounds")
 	}
 	return start, start + int64(offset), nil
 }
@@ -657,7 +657,7 @@ func extract7zProgressive(filename, dest string, p *Progress, size, base int64) 
 	tracker.active.Store(-1)
 	zr, err := sevenzip.NewReader(tracker, size)
 	if err != nil {
-		return fmt.Errorf("7z dañado, cifrado o no compatible: %w", err)
+		return fmt.Errorf("damaged, encrypted or unsupported 7z: %w", err)
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
@@ -691,8 +691,8 @@ func extract7zProgressive(filename, dest string, p *Progress, size, base int64) 
 			continue
 		}
 		if !fi.Mode().IsRegular() {
-			// No se crean enlaces ni dispositivos. Se consume su contenido para
-			// que el decodificador avance de forma coherente por un flujo sólido.
+			// Links and devices are not created. Their content is consumed so the
+			// decoder moves consistently through a solid stream.
 			if zf.UncompressedSize > 0 {
 				tracker.active.Store(int64(zf.Stream))
 				rc, openErr := zf.Open()
@@ -711,7 +711,7 @@ func extract7zProgressive(filename, dest string, p *Progress, size, base int64) 
 				}
 				done[zf.Stream]++
 				if done[zf.Stream] >= counts[zf.Stream] && sparse {
-					p.SetStatus("Liberando flujo 7z ya extraído...")
+					p.SetStatus("Freeing extracted 7z stream...")
 					tracker.releaseStream(zf.Stream)
 				}
 			}
@@ -720,7 +720,7 @@ func extract7zProgressive(filename, dest string, p *Progress, size, base int64) 
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}
-		p.SetStatus("Extrayendo: " + filepath.Base(zf.Name))
+		p.SetStatus("Extracting: " + filepath.Base(zf.Name))
 		tracker.active.Store(int64(zf.Stream))
 		rc, err := zf.Open()
 		if err != nil {
@@ -760,14 +760,14 @@ func extract7zProgressive(filename, dest string, p *Progress, size, base int64) 
 		if zf.UncompressedSize > 0 {
 			done[zf.Stream]++
 			if done[zf.Stream] >= counts[zf.Stream] && sparse {
-				// Un flujo sólido puede contener muchos archivos. Sus bloques
-				// solo se liberan cuando se ha completado el último miembro.
-				p.SetStatus("Liberando flujo 7z ya extraído...")
+				// A solid stream may contain many files. Its blocks are only freed
+				// once the last member has been completed.
+				p.SetStatus("Freeing extracted 7z stream...")
 				tracker.releaseStream(zf.Stream)
 			}
 		}
 	}
-	p.SetStatus("Finalizando archivo 7z...")
+	p.SetStatus("Finishing 7z file...")
 	p.Done.Store(min64(base+size, p.Total.Load()))
 	return nil
 }

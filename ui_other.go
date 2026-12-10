@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Versión de consola, solo para probar el motor fuera de Windows.
+// Console version, only to test the engine outside Windows.
 
 func prepareUI() {}
 
@@ -24,10 +24,10 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 			return err
 		case <-tick.C:
 			if p.ItemsTotal.Load() > 0 {
-				fmt.Printf("  %s  elementos %d/%d  liberado %s\n", p.Status(),
+				fmt.Printf("  %s  items %d/%d  freed %s\n", p.Status(),
 					p.ItemsDone.Load(), p.ItemsTotal.Load(), humanBytes(p.Freed.Load()))
 			} else {
-				fmt.Printf("  %s  leído %s / %s  liberado %s\n", p.Status(),
+				fmt.Printf("  %s  read %s / %s  freed %s\n", p.Status(),
 					humanBytes(p.Done.Load()), humanBytes(p.Total.Load()), humanBytes(p.Freed.Load()))
 			}
 		}
@@ -47,12 +47,12 @@ func askPassword(title, msg string) (string, bool) {
 func collectBatch(mode string, files []string) ([]string, bool) { return files, true }
 func showInfo(title, msg string)                                { fmt.Println("[info]", msg) }
 func showError(title, msg string)                               { fmt.Println("[error]", msg) }
-func showInstallSuccess()                                       { fmt.Println("ExtractLight instalado y listo.") }
-func showUninstallSuccess()                                     { fmt.Println("ExtractLight desinstalado.") }
-func showInstalledHome()                                        { fmt.Println("ExtractLight ya está instalado.") }
+func showInstallSuccess()                                       { fmt.Println("ExtractLight installed and ready.") }
+func showUninstallSuccess()                                     { fmt.Println("ExtractLight uninstalled.") }
+func showInstalledHome()                                        { fmt.Println("ExtractLight is already installed.") }
 
-func install() error   { return fmt.Errorf("solo disponible en Windows") }
-func uninstall() error { return fmt.Errorf("solo disponible en Windows") }
+func install() error   { return fmt.Errorf("only available on Windows") }
+func uninstall() error { return fmt.Errorf("only available on Windows") }
 func installOrUninstallInteractive() {
-	fmt.Println("uso: extractlight aqui|carpeta|elegir|aqui-liberar|carpeta-liberar|elegir-liberar archivo")
+	fmt.Println("usage: extractlight aqui|carpeta|elegir|aqui-liberar|carpeta-liberar|elegir-liberar file")
 }
