@@ -9,7 +9,7 @@ This folder holds source code prepared for a validation build. It should not be 
 - [ ] Build the installer on Windows 10 and 11 x64 with Go 1.24 or later; check that `ExtractLight-Setup.exe` contains `RT_GROUP_ICON` and that Windows shows the icon on the EXE.
 - [ ] Install, check the six submenu actions (each running its mode and destination) and uninstall; confirm no old keys remain in `HKCU\Software\Classes\SystemFileAssociations\<ext>\shell`.
 - [ ] Upgrade from 1.5.3 with the destructive warning already accepted: the warning must not appear again, the old `aqui`/`carpeta`/`elegir` keys must disappear and the new actions must work.
-- [ ] Test both interface languages, the automatic detection and the language switch from the installed app; confirm the context menu is rewritten to the new language and the choice survives a restart.
+- [ ] Test the ten interface languages, the automatic detection and the language switch from the installed app; confirm the context menu is rewritten to the new language and the choice survives a restart.
 - [ ] Confirm behavior in the Windows 11 compact menu and in "Show more options".
 - [ ] Test the advertised ZIP, RAR, multipart RAR, 7z, TAR and compressed stream formats.
 - [ ] Test encrypted files, wrong passwords, Unicode names, long paths and batches of several files.

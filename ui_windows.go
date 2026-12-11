@@ -688,9 +688,19 @@ type brandDialogSpec struct {
 	body    string
 	hint    string
 	buttons []brandButton
+	columns int // > 1 lays the buttons out as a centered grid
 	width   int
 	height  int
 	onClick func(int) bool // true closes the window
+}
+
+// buttonWidth grows with the label so translated buttons do not clip.
+func buttonWidth(label string) int {
+	n := len([]rune(label))
+	if n <= 14 {
+		return 112
+	}
+	return 112 + (n-14)*7
 }
 
 // showBrandDialog is the shared dialog for information screens and the main
@@ -793,7 +803,7 @@ func showBrandDialog(spec brandDialogSpec) {
 	headingHwnd = child("STATIC", spec.heading, ssLeft|wsChild|wsVisible, 28, 28, w-56, 30, hwnd, 0, inst, titleFont)
 	child("STATIC", spec.body, ssLeft|wsChild|wsVisible, 30, 66, w-60, 56, hwnd, 0, inst, bodyFont)
 	if spec.hint != "" {
-		child("STATIC", spec.hint, ssLeft|wsChild|wsVisible, 30, 122, w-60, 20, hwnd, 0, inst, hintFont)
+		child("STATIC", spec.hint, ssLeft|wsChild|wsVisible, 30, 122, w-60, 34, hwnd, 0, inst, hintFont)
 	}
 
 	buttons := spec.buttons
@@ -801,27 +811,51 @@ func showBrandDialog(spec brandDialogSpec) {
 		buttons = []brandButton{{id: 1, label: tr("button.close")}}
 	}
 	const gap = 8
-	widths := make([]int, len(buttons))
-	total := 0
-	for i, b := range buttons {
-		bw := 112
-		if len([]rune(b.label)) > 14 {
-			bw = 136
-		}
-		widths[i] = bw
-		total += bw
-	}
-	total += (len(buttons) - 1) * gap
-	x := w - 28 - total
-	y := h - 24 - 32
-	var handles []uintptr
-	for i, b := range buttons {
-		style := uintptr(wsChild | wsVisible | wsTabStop | bsPushButton)
+	styleFor := func(i int) uintptr {
 		if i == len(buttons)-1 {
-			style = uintptr(wsChild | wsVisible | wsTabStop | bsDefaultButton)
+			return uintptr(wsChild | wsVisible | wsTabStop | bsDefaultButton)
 		}
-		handles = append(handles, child("BUTTON", b.label, style, x, y, widths[i], 32, hwnd, uintptr(b.id), inst, buttonFont))
-		x += widths[i] + gap
+		return uintptr(wsChild | wsVisible | wsTabStop | bsPushButton)
+	}
+	var handles []uintptr
+	if spec.columns > 1 {
+		cols := spec.columns
+		rows := (len(buttons) + cols - 1) / cols
+		cell := 112
+		for _, b := range buttons {
+			if bw := buttonWidth(b.label); bw > cell {
+				cell = bw
+			}
+		}
+		y := h - 24 - 32 - (rows-1)*(32+gap)
+		for row := 0; row < rows; row++ {
+			start := row * cols
+			end := start + cols
+			if end > len(buttons) {
+				end = len(buttons)
+			}
+			n := end - start
+			x := (w - n*cell - (n-1)*gap) / 2
+			for i := start; i < end; i++ {
+				handles = append(handles, child("BUTTON", buttons[i].label, styleFor(i), x, y, cell, 32, hwnd, uintptr(buttons[i].id), inst, buttonFont))
+				x += cell + gap
+			}
+			y += 32 + gap
+		}
+	} else {
+		widths := make([]int, len(buttons))
+		total := 0
+		for i, b := range buttons {
+			widths[i] = buttonWidth(b.label)
+			total += widths[i]
+		}
+		total += (len(buttons) - 1) * gap
+		x := w - 28 - total
+		y := h - 24 - 32
+		for i, b := range buttons {
+			handles = append(handles, child("BUTTON", b.label, styleFor(i), x, y, widths[i], 32, hwnd, uintptr(b.id), inst, buttonFont))
+			x += widths[i] + gap
+		}
 	}
 	styleControls(theme, handles...)
 	pSetFocus.Call(handles[len(handles)-1])
@@ -1423,23 +1457,24 @@ func showInstalledHome() {
 func showLanguagePicker() {
 	chosen := uiLang
 	changed := false
+	buttons := make([]brandButton, 0, len(allLanguages)+1)
+	for i, l := range allLanguages {
+		// The autonym is shown as-is so the list is usable before the active
+		// language changes.
+		buttons = append(buttons, brandButton{id: 20 + i, label: languageNames[l]})
+	}
+	buttons = append(buttons, brandButton{id: idCancel, label: tr("button.cancel")})
 	showBrandDialog(brandDialogSpec{
 		title:   tr("language.title"),
 		heading: tr("language.heading"),
 		body:    tr("language.body"),
-		buttons: []brandButton{
-			{id: 20, label: "English"},
-			{id: 21, label: "Español"},
-			{id: idCancel, label: tr("button.cancel")},
-		},
-		width:  480,
-		height: 224,
+		buttons: buttons,
+		columns: 3,
+		width:   560,
+		height:  400,
 		onClick: func(id int) bool {
-			switch id {
-			case 20:
-				chosen, changed = langEN, true
-			case 21:
-				chosen, changed = langES, true
+			if i := id - 20; i >= 0 && i < len(allLanguages) {
+				chosen, changed = allLanguages[i], true
 			}
 			return true
 		},

@@ -15,7 +15,7 @@
 
 ## Language
 
-The interface follows the Windows display language: Spanish when the system is Spanish, English otherwise. To change it, open the installed app (`%LOCALAPPDATA%\Programs\ExtractLight\ExtractLight.exe` or its desktop shortcut) and use **Language…**; the choice is saved in `%APPDATA%\ExtractLight` and the context menu is rewritten to match. For portable or scripted use, `EXTRACTLIGHT_LANG=en` or `EXTRACTLIGHT_LANG=es` overrides both.
+The interface is available in English, Spanish, Portuguese, French, German, Russian, Simplified Chinese, Japanese, Korean and Arabic. It follows the Windows display language and falls back to English for anything else. To change it, open the installed app (`%LOCALAPPDATA%\Programs\ExtractLight\ExtractLight.exe` or its desktop shortcut) and use **Language…**; the choice is saved in `%APPDATA%\ExtractLight` and the context menu is rewritten to match. For portable or scripted use, `EXTRACTLIGHT_LANG` overrides both with any supported code (`en`, `es`, `pt`, `fr`, `de`, `ru`, `zh`, `ja`, `ko`, `ar`), including regional tags such as `pt-BR`.
 
 ## One-command install
 

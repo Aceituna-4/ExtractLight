@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0 - Ten interface languages
+
+- The interface is available in English, Spanish, Portuguese, French, German, Russian, Simplified Chinese, Japanese, Korean and Arabic. It follows the Windows display language, then the saved choice, and falls back to English for unsupported languages.
+- The language picker lays the languages out in a grid and labels each one with its own name, so the right entry is recognizable before switching.
+- `EXTRACTLIGHT_LANG` now accepts any of the supported language codes (`en`, `es`, `pt`, `fr`, `de`, `ru`, `zh`, `ja`, `ko`, `ar`), including regional tags such as `pt-BR` or `zh-CN`.
+- Missing translations fall back to English per key instead of showing the internal key, and the catalog test rejects a language with a missing entry or a mismatched format verb.
+- Version 1.7.0.0 in the executable and in Installed apps.
+
 ## 1.6.0 - English and Spanish interface
 
 - The app, documentation and source comments are now in English.

@@ -12,7 +12,7 @@ import (
 )
 
 const appName = "ExtractLight"
-const appVersion = "1.6.0"
+const appVersion = "1.7.0"
 const supportURL = "https://ko-fi.com/aceituna_4"
 
 func main() {
