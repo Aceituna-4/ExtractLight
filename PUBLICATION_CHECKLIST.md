@@ -8,6 +8,8 @@ This folder holds source code prepared for a validation build. It should not be 
 - [ ] Run `go mod tidy`, review `go.mod` and `go.sum` and confirm dependency licenses.
 - [ ] Build the installer on Windows 10 and 11 x64 with Go 1.24 or later; check that `ExtractLight-Setup.exe` contains `RT_GROUP_ICON` and that Windows shows the icon on the EXE.
 - [ ] Install, check the six submenu actions (each running its mode and destination) and uninstall; confirm no old keys remain in `HKCU\Software\Classes\SystemFileAssociations\<ext>\shell`.
+- [ ] Upgrade from 1.5.3 with the destructive warning already accepted: the warning must not appear again, the old `aqui`/`carpeta`/`elegir` keys must disappear and the new actions must work.
+- [ ] Test both interface languages, the automatic detection and the language switch from the installed app; confirm the context menu is rewritten to the new language and the choice survives a restart.
 - [ ] Confirm behavior in the Windows 11 compact menu and in "Show more options".
 - [ ] Test the advertised ZIP, RAR, multipart RAR, 7z, TAR and compressed stream formats.
 - [ ] Test encrypted files, wrong passwords, Unicode names, long paths and batches of several files.
@@ -26,5 +28,5 @@ This folder holds source code prepared for a validation build. It should not be 
 - The integration uses static per-user registry verbs. Windows 11 may group them under "Show more options" depending on the Explorer version.
 - The installer is built for Windows x64; there is no ARM64 package.
 - In destructive extraction, if an output file already exists, extraction stops with an error (nothing is overwritten) but the original may already be partly consumed: collisions are not checked in advance.
-- Version 1.5.0 was verified with cross-compilation and Linux tests using a stand-in for the extraction engine. The real engine and the Explorer integration were not tested then.
+- Earlier releases were verified with cross-compilation and Linux tests using a stand-in for the extraction engine. The real engine and the Explorer integration were not tested then.
 - The packaged `go.sum` is incomplete; `build_windows.bat` and CI run `go mod tidy` to complete it.

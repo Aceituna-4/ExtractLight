@@ -13,6 +13,10 @@
 
 **ExtractLight extracts RAR, ZIP, 7z, TAR and more straight from the Windows Explorer right-click menu, with no main window.** Short on disk space? Its destructive mode frees the archive's space while extracting, when the format and filesystem allow it.
 
+## Language
+
+The interface follows the Windows display language: Spanish when the system is Spanish, English otherwise. To change it, open the installed app (`%LOCALAPPDATA%\Programs\ExtractLight\ExtractLight.exe` or its desktop shortcut) and use **Language…**; the choice is saved in `%APPDATA%\ExtractLight` and the context menu is rewritten to match. For portable or scripted use, `EXTRACTLIGHT_LANG=en` or `EXTRACTLIGHT_LANG=es` overrides both.
+
 ## One-command install
 
 Paste this into PowerShell:
@@ -87,7 +91,7 @@ The script targets `windows/amd64` with CGO disabled. It redraws the icon with `
 
 ## Tests
 
-`go test ./...` covers the six modes, folder naming, destinations, picker cancellation, destructive confirmation and the consistency of the registry entries. It does not replace a real test in Windows Explorer (see `PUBLICATION_CHECKLIST.md`).
+`go test ./...` covers the six modes, folder naming, destinations, picker cancellation, destructive confirmation, the consistency of the registry entries and the message catalog. It does not replace a real test in Windows Explorer (see `PUBLICATION_CHECKLIST.md`).
 
 ## Code signing policy
 

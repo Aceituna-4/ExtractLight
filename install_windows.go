@@ -381,6 +381,9 @@ func installWithProgress(createDesktopShortcut bool, report func(int, string)) e
 		}
 	}
 	removeOldVersion()
+	// 1.6.0 renamed the warning marker. Rename an acceptance made by 1.5.x
+	// during the upgrade, not on the next destructive extraction.
+	acceptedMarker()
 	if createDesktopShortcut {
 		update(82, tr("install.shortcut"))
 		if err := createShortcut(desktopLink(), installedExe(), "ExtractLight"); err != nil {

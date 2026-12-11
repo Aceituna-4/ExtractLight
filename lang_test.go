@@ -65,3 +65,20 @@ func TestDetectLangEnvironmentOverride(t *testing.T) {
 		t.Errorf("EXTRACTLIGHT_LANG=en: got %v", got)
 	}
 }
+
+func TestSavedLanguageWins(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("APPDATA", dir)         // Windows
+	t.Setenv("XDG_CONFIG_HOME", dir) // Linux and BSD
+	t.Setenv("EXTRACTLIGHT_LANG", "")
+
+	if err := saveLang(langES); err != nil {
+		t.Fatalf("saveLang: %v", err)
+	}
+	if got, ok := savedLang(); !ok || got != langES {
+		t.Fatalf("savedLang: got %v, %v", got, ok)
+	}
+	if got := detectLang(); got != langES {
+		t.Errorf("detectLang should prefer the saved language, got %v", got)
+	}
+}

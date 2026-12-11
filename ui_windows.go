@@ -63,6 +63,7 @@ var (
 	pSelectObject       = gdi32.NewProc("SelectObject")
 	pSHBrowseForFolderW = shell32.NewProc("SHBrowseForFolderW")
 	pSHGetPathFromIDW   = shell32.NewProc("SHGetPathFromIDListW")
+	pShellExecuteW      = shell32.NewProc("ShellExecuteW")
 	pOleInitialize      = ole32.NewProc("OleInitialize")
 	pCoTaskMemFree      = ole32.NewProc("CoTaskMemFree")
 	pSetWindowTheme     = uxtheme.NewProc("SetWindowTheme")
@@ -110,6 +111,9 @@ const (
 
 	// idCancel is the control ID IsDialogMessage uses for Esc.
 	idCancel = 2
+
+	// idSupport is the Ko-fi button that only shows once setup has finished.
+	idSupport = 6
 
 	imageIcon = 1
 	lrShared  = 0x00008000
@@ -796,17 +800,28 @@ func showBrandDialog(spec brandDialogSpec) {
 	if len(buttons) == 0 {
 		buttons = []brandButton{{id: 1, label: tr("button.close")}}
 	}
-	buttonW, buttonH, gap := 112, 32, 8
-	total := len(buttons)*buttonW + (len(buttons)-1)*gap
+	const gap = 8
+	widths := make([]int, len(buttons))
+	total := 0
+	for i, b := range buttons {
+		bw := 112
+		if len([]rune(b.label)) > 14 {
+			bw = 136
+		}
+		widths[i] = bw
+		total += bw
+	}
+	total += (len(buttons) - 1) * gap
 	x := w - 28 - total
-	y := h - 24 - buttonH
+	y := h - 24 - 32
 	var handles []uintptr
 	for i, b := range buttons {
 		style := uintptr(wsChild | wsVisible | wsTabStop | bsPushButton)
 		if i == len(buttons)-1 {
 			style = uintptr(wsChild | wsVisible | wsTabStop | bsDefaultButton)
 		}
-		handles = append(handles, child("BUTTON", b.label, style, x+i*(buttonW+gap), y, buttonW, buttonH, hwnd, uintptr(b.id), inst, buttonFont))
+		handles = append(handles, child("BUTTON", b.label, style, x, y, widths[i], 32, hwnd, uintptr(b.id), inst, buttonFont))
+		x += widths[i] + gap
 	}
 	styleControls(theme, handles...)
 	pSetFocus.Call(handles[len(handles)-1])
@@ -941,6 +956,7 @@ func showInstallerWizard() {
 	var (
 		heading, body, detail, checkbox           uintptr
 		installButton, cancelButton, finishButton uintptr
+		supportButton                             uintptr
 		steps                                     [installStepCount]installStep
 		state                                     int // 0 start, 1 installing, 2 ready, 3 error
 		wantDesktop                               bool
@@ -1004,6 +1020,7 @@ func showInstallerWizard() {
 					state = 2
 					setText(heading, tr("wizard.done"))
 					setText(body, tr("wizard.done_body"))
+					pShowWindow.Call(supportButton, swShow)
 					setText(detail, tr("wizard.done_detail"))
 					setText(finishButton, tr("button.done"))
 				}
@@ -1034,6 +1051,9 @@ func showInstallerWizard() {
 				return 0
 			case id == idFinish && (state == 2 || state == 3):
 				pDestroyWindow.Call(hd)
+				return 0
+			case id == idSupport && state == 2:
+				openSupportPage()
 				return 0
 			case id == idCancel && state == 0:
 				pDestroyWindow.Call(hd)
@@ -1115,7 +1135,8 @@ func showInstallerWizard() {
 	installButton = child("BUTTON", tr("button.install"), wsChild|wsVisible|wsTabStop|bsDefaultButton, w-24-104-8-104, h-24-32, 104, 32, hwnd, idInstall, inst, buttonFont)
 	cancelButton = child("BUTTON", tr("button.cancel"), wsChild|wsVisible|wsTabStop|bsPushButton, w-24-104, h-24-32, 104, 32, hwnd, idCancel, inst, buttonFont)
 	finishButton = child("BUTTON", tr("button.done"), wsChild|wsTabStop|bsPushButton, w-24-104, h-24-32, 104, 32, hwnd, idFinish, inst, buttonFont)
-	styleControls(theme, checkbox, installButton, cancelButton, finishButton)
+	supportButton = child("BUTTON", tr("button.support"), wsChild|wsTabStop|bsPushButton, 24, h-24-32, 136, 32, hwnd, idSupport, inst, buttonFont)
+	styleControls(theme, checkbox, installButton, cancelButton, finishButton, supportButton)
 	pSetFocus.Call(installButton)
 	pShowWindow.Call(hwnd, 1)
 
@@ -1300,6 +1321,13 @@ func pickFolder(title string) (string, bool) {
 	return syscall.UTF16ToString(buf), true
 }
 
+// ---- Supporting the project ---------------------------------------------
+
+// openSupportPage opens Ko-fi in the browser. Only called when the button is clicked.
+func openSupportPage() {
+	pShellExecuteW.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16(supportURL))), 0, 0, swShow)
+}
+
 // ---- Installation screens -----------------------------------------------
 
 func showInstallSuccess() {
@@ -1308,9 +1336,19 @@ func showInstallSuccess() {
 		heading: tr("success.heading"),
 		body:    tr("success.body"),
 		hint:    tr("success.hint"),
-		buttons: []brandButton{{id: 1, label: tr("button.close")}},
-		width:   560,
-		height:  264,
+		buttons: []brandButton{
+			{id: 20, label: tr("button.support")},
+			{id: 1, label: tr("button.close")},
+		},
+		width:  560,
+		height: 264,
+		onClick: func(id int) bool {
+			if id == 20 {
+				openSupportPage()
+				return false
+			}
+			return true
+		},
 	})
 }
 
@@ -1334,15 +1372,19 @@ func showInstalledHome() {
 			body:    tr("home.body"),
 			hint:    tr("home.hint"),
 			buttons: []brandButton{
+				{id: 20, label: tr("button.support")},
 				{id: 13, label: tr("button.language")},
 				{id: 10, label: tr("button.repair")},
 				{id: 11, label: tr("button.uninstall")},
 				{id: 12, label: tr("button.close")},
 			},
-			width:  620,
+			width:  700,
 			height: 252,
 			onClick: func(id int) bool {
 				switch id {
+				case 20:
+					openSupportPage()
+					return false
 				case 13:
 					openLanguage = true
 					return true

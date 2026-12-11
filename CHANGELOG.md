@@ -1,11 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 - English and Spanish interface
 
 - The app, documentation and source comments are now in English.
+- The interface is available in Spanish and English. It follows the Windows display language and falls back to English when it is neither; `EXTRACTLIGHT_LANG` (`en` or `es`) overrides the choice for testing.
+- The installed app has a **Language…** button in its management window. The choice is saved in `%APPDATA%\ExtractLight`, survives restarts and rewrites the context menu in the selected language.
+- Command-line modes and registry identifiers are in English (`here`, `folder`, `choose` and their `-free` variants). Upgrading removes the old keys before registering the new ones.
+- An acceptance of the destructive warning made with 1.5.x is kept when upgrading, so the warning is not shown again.
 - "Support on Ko-fi" button at the end of setup, in the post-install notice and in the management window. It only opens the browser when clicked.
 - New README with banner, badges, illustrative animation and one-command install.
 - Issue templates for bugs and feature requests.
+- Version 1.6.0.0 in the executable and in Installed apps.
 
 ## 1.5.3 - Release: own manifest and consistent notices
 
