@@ -1,9 +1,9 @@
-// Generates the ExtractLight icon from geometry: a white feather ("light")
-// on a rounded green tile, so it reads well on light and dark themes.
+// Generates the ExtractLight icon from geometry: a white feather ("lightweight")
+// on a rounded green tile, so it reads on both light and dark themes.
 //
 //	go run ./tools/icon   # writes ExtractLight.ico and ExtractLight-logo.png
 //
-// It only uses the standard library.
+// Standard library only.
 package main
 
 import (
@@ -23,7 +23,7 @@ const ss = 4 // supersampling per axis
 
 type paint = func(x, y int) color.NRGBA
 
-// Everything is defined on a 32×32 unit grid. The rachis is a Bézier curve.
+// Everything is defined on a 32x32 unit grid. The rachis is a Bezier curve.
 var spine = [4]pt{{5, 29.5}, {11.5, 21}, {16.5, 11}, {28, 3}}
 
 func bezier(u float64) pt {
@@ -35,7 +35,7 @@ func bezier(u float64) pt {
 	}
 }
 
-// at returns the rachis point at u (0 to 1), offset d perpendicularly.
+// at returns the rachis point at u (0 to 1) offset by d along the normal.
 func at(u, d float64) pt {
 	s := math.Min(math.Max(u, 0), 0.998)
 	p, q := bezier(s), bezier(s+0.002)
@@ -86,8 +86,8 @@ func symmetric(img *image.NRGBA, r func(float64) float64, u0, u1 float64, col pa
 	fill(img, band(u0, u1, r, func(u float64) float64 { return -r(u) }), col)
 }
 
-// barb paints a curved stroke leaving the rachis towards the tip.
-// radius gives the thickness for progress t (0 to 1).
+// barb draws a curved stroke leaving the rachis toward the tip.
+// radius gives the thickness along progress t (0 to 1).
 func barb(img *image.NRGBA, u, du, from, mid, to float64, radius func(float64) float64, col paint) {
 	k := float64(img.Bounds().Dx()) / 32
 	quad := func(a, b, c, t float64) float64 { return (1-t)*(1-t)*a + 2*(1-t)*t*b + t*t*c }
@@ -105,7 +105,7 @@ func barb(img *image.NRGBA, u, du, from, mid, to float64, radius func(float64) f
 	}
 }
 
-// feather draws the feather barb by barb, over the tile already painted with bg.
+// feather draws the pluma barb by barb over the tile already painted with bg.
 func feather(img *image.NRGBA, bg, fg paint) {
 	right := curve([][2]float64{{0.18, 1.2}, {0.30, 2.8}, {0.50, 3.5}, {0.70, 3.2}, {0.86, 2.1}, {0.95, 1.0}, {1, 0}})
 	left := curve([][2]float64{{0.18, 1.8}, {0.28, 4.0}, {0.45, 5.0}, {0.65, 4.6}, {0.82, 3.2}, {0.93, 1.6}, {1, 0}})
@@ -134,7 +134,7 @@ func feather(img *image.NRGBA, bg, fg paint) {
 		barb(img, d[0], 0.09, 0, d[1]*0.8, d[1], thick(0.2), fg)
 	}
 
-	// Quill with a round end.
+	// Quill with a rounded end.
 	quill := func(u float64) float64 {
 		if u < 0.18 {
 			return 0.55 - 0.09*u/0.18

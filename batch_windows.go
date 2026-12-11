@@ -14,16 +14,16 @@ import (
 var pCreateMutexW = syscall.NewLazyDLL("kernel32.dll").NewProc("CreateMutexW")
 var pCloseHandle = syscall.NewLazyDLL("kernel32.dll").NewProc("CloseHandle")
 
-// collectBatch gathers all selected files into a single process.
+// collectBatch gathers every selected file into a single process.
 //
-// When several .rar files are selected and a menu option is clicked, Explorer
-// starts one process per file. Each process adds its file to a queue; only the
-// first one (the leader) goes on, waits until no more files arrive and extracts
-// them all together. The others exit right away.
+// When several .rar files are selected and a menu action is chosen, Explorer
+// starts one process per file. Each process appends its file to a queue; only
+// the first one (the leader) continues, waits until files stop arriving and
+// extracts them all together. The rest exit immediately.
 func collectBatch(mode string, files []string) ([]string, bool) {
-	queue := filepath.Join(os.TempDir(), "ExtractLight-"+mode+".cola")
+	queue := filepath.Join(os.TempDir(), "ExtractLight-"+mode+".queue")
 
-	// A stale queue (from an earlier failure) must not mix with this selection.
+	// A stale queue (from an earlier crash) must not mix with this selection.
 	if st, err := os.Stat(queue); err == nil && time.Since(st.ModTime()) > 30*time.Second {
 		os.Remove(queue)
 	}
@@ -34,14 +34,14 @@ func collectBatch(mode string, files []string) ([]string, bool) {
 		}
 		f.Close()
 	} else {
-		return files, true // no queue: work with what was received
+		return files, true // no queue: work with what we were given
 	}
 
 	h, _, errno := pCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(u16("Local\\ExtractLight-"+mode))))
 	if h == 0 {
 		return files, true
 	}
-	if errno == syscall.Errno(183) { // ERROR_ALREADY_EXISTS: there is already a leader
+	if errno == syscall.Errno(183) { // ERROR_ALREADY_EXISTS: a leader is running
 		pCloseHandle.Call(h)
 		return nil, false
 	}
@@ -65,7 +65,7 @@ func collectBatch(mode string, files []string) ([]string, bool) {
 
 	data, _ := os.ReadFile(queue)
 	os.Remove(queue)
-	pCloseHandle.Call(h) // releases the next batch
+	pCloseHandle.Call(h) // release the next batch
 
 	seen := map[string]bool{}
 	var out []string

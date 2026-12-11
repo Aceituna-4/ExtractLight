@@ -12,15 +12,14 @@ import (
 )
 
 const appName = "ExtractLight"
-const appVersion = "1.5.3"
-const supportURL = "https://ko-fi.com/aceituna_4"
+const appVersion = "1.6.0"
 
 func main() {
-	runtime.LockOSThread() // required for Windows dialog boxes
+	runtime.LockOSThread() // Win32 dialogs must run on the main thread
 	prepareUI()            // DPI before the first window, including the folder picker
 	defer func() {
 		if r := recover(); r != nil {
-			showError(appName, fmt.Sprint("Internal error: ", r))
+			showError(appName, tr("app.internal_error", r))
 			os.Exit(1)
 		}
 	}()
@@ -31,30 +30,30 @@ func main() {
 		return
 	}
 	switch args[0] {
-	case "instalar":
+	case "install":
 		if err := install(); err != nil {
-			showError(appName, "Could not install:\n"+err.Error())
+			showError(appName, tr("install.error", err))
 			os.Exit(1)
 		}
 		showInstallSuccess()
-	case "desinstalar":
+	case "uninstall":
 		if err := uninstall(); err != nil {
-			showError(appName, "Could not uninstall:\n"+err.Error())
+			showError(appName, tr("uninstall.error", err))
 			os.Exit(1)
 		}
 		showUninstallSuccess()
 	default:
 		mode, ok := ParseMode(args[0])
 		if !ok {
-			showError(appName, "Unknown option: "+args[0])
+			showError(appName, tr("cli.unknown", args[0]))
 			os.Exit(2)
 		}
 		if len(args) < 2 {
-			showError(appName, "Missing archive path.")
+			showError(appName, tr("cli.missing"))
 			os.Exit(2)
 		}
-		// If Explorer starts one process per selected file, only one of them
-		// (the "leader") takes them all and extracts them together.
+		// Explorer starts one process per selected file. Only the leader keeps
+		// the whole batch and extracts it.
 		files, leader := collectBatch(mode.ID, args[1:])
 		if !leader {
 			return
@@ -68,8 +67,8 @@ var (
 	reOldVolume = regexp.MustCompile(`(?i)^(.*)\.[rs]\d\d$`)
 )
 
-// firstVolumes makes paths absolute, removes duplicates and turns any loose
-// volume (.part2.rar, .r00...) into the first volume of its set.
+// firstVolumes converts paths to absolute, removes duplicates and replaces any
+// single volume (.part2.rar, .r00...) with the first volume of its set.
 func firstVolumes(files []string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -99,7 +98,7 @@ func firstVolumes(files []string) []string {
 	return out
 }
 
-// job is an archive with its password (if any) and its destination.
+// job is an archive with its password (if any) and destination.
 type job struct{ rar, pass, dest string }
 
 func runExtraction(mode Mode, files []string) {
@@ -109,9 +108,8 @@ func runExtraction(mode Mode, files []string) {
 	}
 	first := rars[0]
 
-	// Fixed order: 1) destination (native picker if needed), 2) confirmation if the
-	// mode is destructive. If the user cancels either one, it ends here
-	// without having touched any file.
+	// Fixed order: destination first (native picker when needed), then the
+	// destructive confirmation. Cancelling either one leaves every file untouched.
 	dests, ok := planDestinations(mode, rars, pickFolder, func() bool {
 		return confirmFirstTime(acceptedMarker(), confirmDestructive)
 	})
@@ -119,7 +117,7 @@ func runExtraction(mode Mode, files []string) {
 		return
 	}
 
-	// Passwords are requested before starting, and no RAR is touched until we have them.
+	// Ask for passwords up front; no archive is touched until all are known.
 	var jobs []job
 	var failures []string
 	var known []string
@@ -140,7 +138,7 @@ func runExtraction(mode Mode, files []string) {
 				break
 			}
 			next := ""
-			for _, k := range known { // passwords already given are tried first
+			for _, k := range known { // try passwords already entered first
 				if k != pass {
 					if n, e := CheckPassword(r, k); e == nil && !n {
 						next = k
@@ -152,13 +150,13 @@ func runExtraction(mode Mode, files []string) {
 				pass = next
 				break
 			}
-			msg := "Enter the password for " + filepath.Base(r)
+			msg := tr("password.prompt", filepath.Base(r))
 			if pass != "" {
-				msg = "Wrong password. " + msg
+				msg = tr("password.retry", msg)
 			}
 			pw, ok := askPassword(appName, msg)
 			if !ok {
-				return // cancelled: nothing is touched
+				return // cancelled: nothing has been touched
 			}
 			pass = pw
 		}
@@ -174,7 +172,7 @@ func runExtraction(mode Mode, files []string) {
 	var cancelled bool
 	title := appName + " - " + filepath.Base(first)
 	if len(rars) > 1 {
-		title = fmt.Sprintf("%s - %d files", appName, len(rars))
+		title = tr("title.multi", appName, len(rars))
 	}
 	runErr := runWithProgress(title, mode.Destructive, func(p *Progress) error {
 		var total int64
@@ -188,7 +186,7 @@ func runExtraction(mode Mode, files []string) {
 			p.ItemProgress.Store(0)
 			p.ArchiveTotal.Store(0)
 			p.ArchiveRemaining.Store(0)
-			p.SetStatus("Opening " + filepath.Base(j.rar) + "...")
+			p.SetStatus(tr("status.opening", filepath.Base(j.rar)))
 			var extractErr error
 			if strings.EqualFold(filepath.Ext(j.rar), ".rar") {
 				extractErr = Extract(j.rar, j.dest, j.pass, p)
@@ -213,22 +211,22 @@ func runExtraction(mode Mode, files []string) {
 	switch {
 	case cancelled:
 		if mode.Destructive {
-			showError(appName, "Extraction cancelled. The original may have been partially consumed.")
+			showError(appName, tr("extract.cancelled_destructive"))
 		} else {
-			showError(appName, "Extraction cancelled.")
+			showError(appName, tr("extract.cancelled"))
 		}
 	case len(failures) > 0:
-		msg := "There were errors:\n" + strings.Join(failures, "\n")
+		msg := tr("extract.errors", strings.Join(failures, "\n"))
 		if mode.Destructive {
-			msg += "\n\nThe original may have been partially consumed."
+			msg += "\n\n" + tr("extract.errors_destructive")
 		} else {
-			msg += "\n\nThe original file has been kept."
+			msg += "\n\n" + tr("extract.errors_kept")
 		}
 		showError(appName, msg)
 	default:
-		msg := "Extraction complete. Files are in:\n" + describeDests(mode, jobs)
+		msg := tr("extract.done", describeDests(mode, jobs))
 		if mode.Destructive {
-			msg += "\n\nThe space used by the original file has been freed."
+			msg += "\n\n" + tr("extract.done_destructive")
 		}
 		showInfo(appName, msg)
 	}
@@ -250,7 +248,7 @@ func humanBytes(n int64) string {
 	return fmt.Sprintf("%d B", n)
 }
 
-// describeDests summarizes where the files ended up, for the final message.
+// describeDests summarizes where the extracted files ended up.
 func describeDests(mode Mode, jobs []job) string {
 	if len(jobs) == 0 {
 		return ""

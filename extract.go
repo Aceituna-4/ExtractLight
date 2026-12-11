@@ -18,19 +18,19 @@ import (
 
 var ErrCancelled = errors.New("extraction cancelled")
 
-// Progress shares state between the engine and the window.
+// Progress shares state between the extraction engine and the UI.
 type Progress struct {
-	Total            atomic.Int64 // total bytes of the regular job
-	Done             atomic.Int64 // bytes processed
-	Freed            atomic.Int64 // logical bytes / space freed
-	ItemsDone        atomic.Int64 // members finished in rewritten-RAR mode
-	ItemsTotal       atomic.Int64 // total members in rewritten-RAR mode
-	ItemProgress     atomic.Int64 // progress of the current member in thousandths (0..1000)
-	ArchiveTotal     atomic.Int64 // initial logical size of the RAR
-	ArchiveRemaining atomic.Int64 // current logical size of the RAR
+	Total            atomic.Int64 // total bytes of the regular workload
+	Done             atomic.Int64 // processed bytes
+	Freed            atomic.Int64 // logical bytes / disk space freed
+	ItemsDone        atomic.Int64 // finished members in rewritten RAR mode
+	ItemsTotal       atomic.Int64 // total members in rewritten RAR mode
+	ItemProgress     atomic.Int64 // current member progress in thousandths (0..1000)
+	ArchiveTotal     atomic.Int64 // initial logical RAR size
+	ArchiveRemaining atomic.Int64 // current logical RAR size
 	Cancel           atomic.Bool
-	Destructive      bool  // if true, the source is progressively consumed and deleted on completion
-	base             int64 // RAR bytes of the files already finished
+	Destructive      bool  // when true, the source is consumed and removed on success
+	base             int64 // RAR bytes of already finished files
 	mu               sync.Mutex
 	status           string
 }
@@ -39,22 +39,22 @@ func (p *Progress) SetStatus(s string) { p.mu.Lock(); p.status = s; p.mu.Unlock(
 func (p *Progress) Status() string     { p.mu.Lock(); defer p.mu.Unlock(); return p.status }
 
 const (
-	// Space is returned to disk almost as it is read: every 1 MB read frees what
-	// came before, leaving only a small margin behind the reader.
+	// Space is returned to disk almost as soon as it is read: every 1 MB read
+	// frees the previous data, leaving a small margin behind the reader.
 	punchStep   = 1 << 20
 	punchMargin = 256 << 10
 	readBuffer  = 64 << 10
 )
 
-// consumeFS opens the RAR volumes and returns what has been read to the disk.
+// consumeFS opens RAR volumes and returns already-read data to the disk.
 type consumeFS struct {
 	p        *Progress
 	mu       sync.Mutex
 	maxPos   map[string]int64
 	opened   []string
-	sparse   atomic.Bool // some volume allowed freeing space
-	armed    atomic.Bool // space is only freed when it is safe (see Extract)
-	noSparse bool        // only measure reads; the file will be rewritten with Rar.exe
+	sparse   atomic.Bool // some volume allowed space to be freed
+	armed    atomic.Bool // only free space when it is safe (see Extract)
+	noSparse bool        // measure reads only; the file will be rewritten by Rar.exe
 }
 
 func (c *consumeFS) Open(name string) (fs.File, error) {
@@ -140,9 +140,9 @@ func (cf *consumeFile) release(upTo int64) {
 		return
 	}
 	if err := punchHole(cf.f, cf.freed, upTo); err != nil {
-		cf.sparse = false // on failure, keep extracting without freeing
+		cf.sparse = false // on failure, extraction continues without freeing
 		cf.c.sparse.Store(false)
-		cf.c.p.SetStatus("Could not free more space on this disk; extraction continues.")
+		cf.c.p.SetStatus(tr("status.no_free"))
 		return
 	}
 	cf.c.p.Freed.Add(upTo - cf.freed)
@@ -156,7 +156,7 @@ func (cf *consumeFile) Close() error {
 	return cf.f.Close()
 }
 
-// volumeSet returns the known volumes of the archive to compute the total.
+// volumeSet returns the known volumes of the archive, used to compute the total.
 func volumeSet(rarPath string) []string {
 	dir := filepath.Dir(rarPath)
 	base := filepath.Base(rarPath)
@@ -206,7 +206,7 @@ func (c cancelReader) Read(b []byte) (int, error) {
 	return c.r.Read(b)
 }
 
-// TotalSize adds up the size of all volumes of a RAR.
+// TotalSize adds up the size of every volume of a RAR set.
 func TotalSize(rarPath string) int64 {
 	var total int64
 	for _, v := range volumeSet(rarPath) {
@@ -217,8 +217,9 @@ func TotalSize(rarPath string) int64 {
 	return total
 }
 
-// CheckPassword checks whether the RAR needs a password and whether the given one works.
-// It only reads and frees nothing. need=true means it must be asked for (again).
+// CheckPassword reports whether the RAR needs a password and whether the given
+// one is valid. It only reads; nothing is freed. need=true means the password
+// must be requested (or requested again).
 func CheckPassword(rarPath, password string) (need bool, err error) {
 	opts := []rardecode.Option{rardecode.BufferSize(readBuffer)}
 	if password != "" {
@@ -267,10 +268,10 @@ func isPasswordErr(err error) bool {
 		errors.Is(err, rardecode.ErrBadPassword)
 }
 
-// Extract unpacks rarPath into dest, freeing the RAR's space as it goes.
-// If all goes well and space could be freed, the (already emptied) RAR is deleted.
-// With a password, nothing is freed until the first file comes out whole and with
-// a correct CRC, so that a wrong password does not destroy the RAR.
+// Extract unpacks rarPath into dest, freeing the RAR's space as it goes. If it
+// completes and space could be freed, the emptied RAR is removed. With a
+// password, nothing is freed until the first file has been written completely
+// and its CRC is correct, so a bad password cannot destroy the archive.
 func Extract(rarPath, dest, password string, p *Progress) (err error) {
 	total := TotalSize(rarPath)
 	freedAtStart := p.Freed.Load()
@@ -290,11 +291,11 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 	}
 	defer rr.Close()
 	if !p.Destructive {
-		p.SetStatus("Extracting RAR; the original will be kept...")
+		p.SetStatus(tr("status.rar_keep"))
 	} else if cfs.sparse.Load() {
-		p.SetStatus("Extracting and freeing the RAR's space in real time...")
+		p.SetStatus(tr("status.rar_free"))
 	} else {
-		p.SetStatus("Extracting. This disk cannot free blocks progressively; the RAR will be deleted at the end.")
+		p.SetStatus(tr("status.no_punch"))
 	}
 
 	buf := make([]byte, 1<<20)
@@ -320,9 +321,9 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 			continue
 		}
 		if h.LinkType != 0 {
-			continue // symlinks and copies: skipped for safety
+			continue // symlinks and hard links are skipped for safety
 		}
-		p.SetStatus("Extracting: " + filepath.Base(full))
+		p.SetStatus(tr("status.extracting", filepath.Base(full)))
 		if e := os.MkdirAll(filepath.Dir(full), 0o755); e != nil {
 			return e
 		}
@@ -343,23 +344,23 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 		if !h.ModificationTime.IsZero() {
 			os.Chtimes(full, h.ModificationTime, h.ModificationTime)
 		}
-		cfs.armed.Store(true) // first file is correct: the password is good
+		cfs.armed.Store(true) // first complete file: the password is valid
 	}
 	rr.Close()
 
 	p.base += total
 	p.Done.Store(p.base)
 	if !p.Destructive {
-		p.SetStatus("Extraction complete; original file kept.")
+		p.SetStatus(tr("status.done_keep"))
 		return nil
 	}
-	// In destructive mode the rest of the set is deleted after all members have been
+	// In destructive mode the rest of the set is removed after every member has
 	// completed and validated. Blocks already punched are not counted twice.
-	p.SetStatus("Freeing the remaining RAR space...")
+	p.SetStatus(tr("status.freeing_rest"))
 	for _, f := range volumeSet(rarPath) {
 		if _, statErr := os.Stat(f); statErr == nil {
 			if removeErr := os.Remove(f); removeErr != nil && !os.IsNotExist(removeErr) {
-				return fmt.Errorf("extraction finished, but the archive %s could not be deleted: %w", filepath.Base(f), removeErr)
+				return errorf("err.remove_failed", filepath.Base(f), removeErr)
 			}
 		} else if !os.IsNotExist(statErr) {
 			return statErr
@@ -372,9 +373,9 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 	if alreadyFreed > total {
 		alreadyFreed = total
 	}
-	// After a successful extraction any unpunched remainder is deleted.
-	// The logical size the file no longer takes up is counted, minus the blocks
-	// recovered while streaming, so nothing is added twice.
+	// After a successful extraction any unpunned remainder is deleted. The
+	// logical size that the archive no longer occupies is accounted for, minus
+	// the blocks already reclaimed in streaming so they are not double-counted.
 	if remaining := total - alreadyFreed; remaining > 0 {
 		p.Freed.Add(remaining)
 	}
@@ -386,7 +387,7 @@ func explain(err error) error {
 	case errors.Is(err, ErrCancelled):
 		return ErrCancelled
 	case isPasswordErr(err):
-		return errors.New("wrong or missing password")
+		return errors.New(tr("err.bad_password"))
 	}
 	return fmt.Errorf("%w", err)
 }

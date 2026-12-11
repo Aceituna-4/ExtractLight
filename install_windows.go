@@ -5,7 +5,6 @@ package main
 import (
 	"encoding/base64"
 	"encoding/binary"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -17,10 +16,8 @@ import (
 	"unsafe"
 )
 
-const installedMessage = "ExtractLight is installed and ready to use from the context menu of supported archives."
-
-// The integration lives in the user profile (HKCU): no administrator needed.
-// The menu paths (shellBase, menuKey and the entries) are in modes.go.
+// The integration lives in the user profile (HKCU), so it needs no admin
+// rights. Menu paths (shellBase, menuKey and entries) are defined in modes.go.
 const uninstKey = `Software\Microsoft\Windows\CurrentVersion\Uninstall\ExtractLight`
 
 var (
@@ -50,7 +47,7 @@ func regSet(path, name, value string) error {
 	r, _, _ := pRegCreateKeyExW.Call(hkcu, uintptr(unsafe.Pointer(u16(path))), 0, 0, 0, keyWrite, 0,
 		uintptr(unsafe.Pointer(&h)), uintptr(unsafe.Pointer(&disp)))
 	if r != 0 {
-		return fmt.Errorf("could not create HKCU\\%s (code %d)", path, r)
+		return errorf("err.reg_create", path, r)
 	}
 	defer pRegCloseKey.Call(h)
 	data, _ := syscall.UTF16FromString(value)
@@ -60,7 +57,7 @@ func regSet(path, name, value string) error {
 	}
 	r, _, _ = pRegSetValueExW.Call(h, namePtr, 0, regSZ, uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)*2))
 	if r != 0 {
-		return fmt.Errorf("could not write HKCU\\%s (code %d)", path, r)
+		return errorf("err.reg_write", path, r)
 	}
 	return nil
 }
@@ -72,12 +69,12 @@ func regSetDWORD(path, name string, value uint32) error {
 	r, _, _ := pRegCreateKeyExW.Call(hkcu, uintptr(unsafe.Pointer(u16(path))), 0, 0, 0, keyWrite, 0,
 		uintptr(unsafe.Pointer(&h)), uintptr(unsafe.Pointer(&disp)))
 	if r != 0 {
-		return fmt.Errorf("could not create HKCU\\%s (code %d)", path, r)
+		return errorf("err.reg_create", path, r)
 	}
 	defer pRegCloseKey.Call(h)
 	r, _, _ = pRegSetValueExW.Call(h, uintptr(unsafe.Pointer(u16(name))), 0, regDWORD, uintptr(unsafe.Pointer(&value)), 4)
 	if r != 0 {
-		return fmt.Errorf("could not write HKCU\\%s (code %d)", path, r)
+		return errorf("err.reg_write", path, r)
 	}
 	return nil
 }
@@ -94,13 +91,13 @@ func regExists(path string) bool {
 	return true
 }
 
-// regGetString reads a REG_SZ so that the icon paths Explorer will use can
-// also be verified, not just the existence of the menu keys.
+// regGetString reads a REG_SZ so the icon paths Explorer will use can be
+// verified, not just the existence of the menu keys.
 func regGetString(path, name string) (string, error) {
 	var h uintptr
 	r, _, _ := pRegOpenKeyExW.Call(hkcu, uintptr(unsafe.Pointer(u16(path))), 0, keyRead, uintptr(unsafe.Pointer(&h)))
 	if r != 0 {
-		return "", fmt.Errorf("could not open HKCU\\%s (code %d)", path, r)
+		return "", errorf("err.reg_open", path, r)
 	}
 	defer pRegCloseKey.Call(h)
 
@@ -111,10 +108,10 @@ func regGetString(path, name string) (string, error) {
 	var kind, size uint32
 	r, _, _ = pRegQueryValueExW.Call(h, namePtr, 0, uintptr(unsafe.Pointer(&kind)), 0, uintptr(unsafe.Pointer(&size)))
 	if r != 0 {
-		return "", fmt.Errorf("could not read HKCU\\%s\\%s (code %d)", path, name, r)
+		return "", errorf("err.reg_read", path, name, r)
 	}
 	if kind != regSZ {
-		return "", fmt.Errorf("HKCU\\%s\\%s is not REG_SZ", path, name)
+		return "", errorf("err.reg_type", path, name)
 	}
 	units := make([]uint16, (size+1)/2)
 	if len(units) == 0 {
@@ -123,12 +120,12 @@ func regGetString(path, name string) (string, error) {
 	readSize := size
 	r, _, _ = pRegQueryValueExW.Call(h, namePtr, 0, uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&units[0])), uintptr(unsafe.Pointer(&readSize)))
 	if r != 0 {
-		return "", fmt.Errorf("could not read the value HKCU\\%s\\%s (code %d)", path, name, r)
+		return "", errorf("err.reg_value", path, name, r)
 	}
 	return syscall.UTF16ToString(units), nil
 }
 
-// regGetDWORD reads a numeric value; used to follow the theme preference.
+// regGetDWORD reads a numeric value; it is used to follow the theme preference.
 func regGetDWORD(path, name string) (uint32, bool) {
 	var h uintptr
 	r, _, _ := pRegOpenKeyExW.Call(hkcu, uintptr(unsafe.Pointer(u16(path))), 0, keyRead, uintptr(unsafe.Pointer(&h)))
@@ -156,8 +153,8 @@ func installDir() string {
 
 func installedExe() string { return filepath.Join(installDir(), "ExtractLight.exe") }
 
-// desktopDir asks for the real desktop folder: %USERPROFILE%\Desktop is wrong
-// when OneDrive redirects the known folders.
+// desktopDir asks Windows for the real desktop folder: %USERPROFILE%\Desktop is
+// wrong when OneDrive redirects the known folders.
 func desktopDir() string {
 	buf := make([]uint16, 260)
 	r, _, _ := pSHGetFolderPathW.Call(0, 0x0010, 0, 0, uintptr(unsafe.Pointer(&buf[0])))
@@ -167,7 +164,7 @@ func desktopDir() string {
 	return filepath.Join(os.Getenv("USERPROFILE"), "Desktop")
 }
 
-// desktopLink points to the desktop the user sees, not to a fixed path.
+// desktopLink points to the desktop the user actually sees, not to a fixed path.
 func desktopLink() string { return filepath.Join(desktopDir(), "ExtractLight.lnk") }
 
 func hidden(cmd *exec.Cmd) *exec.Cmd {
@@ -180,9 +177,9 @@ func refreshShell() { pSHChangeNotifyFn.Call(0x08000000, 0, 0, 0) } // SHCNE_ASS
 // psLiteral encodes a literal as a PowerShell string without interpolation.
 func psLiteral(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
-// createShortcut uses the standard Windows Script Host component to create .lnk files.
-// The script is passed UTF-16LE encoded, so paths with spaces or accents
-// are not interpreted as part of commands.
+// createShortcut uses the standard Windows Script Host component to create a
+// .lnk. The script is passed as UTF-16LE, so paths with spaces or accents are
+// never interpreted as commands.
 func createShortcut(link, target, description string) error {
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		return err
@@ -204,7 +201,7 @@ func createShortcut(link, target, description string) error {
 	cmd := hidden(exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("could not create the shortcut %s: %v %s", filepath.Base(link), err, strings.TrimSpace(string(out)))
+		return errorf("err.shortcut", filepath.Base(link), err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
@@ -212,7 +209,7 @@ func createShortcut(link, target, description string) error {
 func copyExecutable(src, dst string, report func(int, string)) error {
 	in, err := os.Open(src)
 	if err != nil {
-		return fmt.Errorf("could not open the installer: %w", err)
+		return errorf("err.open_self", err)
 	}
 	defer in.Close()
 	st, err := in.Stat()
@@ -225,7 +222,7 @@ func copyExecutable(src, dst string, report func(int, string)) error {
 	tmp := dst + ".installing"
 	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 	if err != nil {
-		return fmt.Errorf("could not prepare the installation folder: %w", err)
+		return errorf("err.prepare_folder", err)
 	}
 	buf := make([]byte, 256*1024)
 	var copied int64
@@ -249,7 +246,7 @@ func copyExecutable(src, dst string, report func(int, string)) error {
 				pct += int(copied * 60 / st.Size())
 			}
 			if report != nil {
-				report(pct, "Copying ExtractLight files...")
+				report(pct, tr("install.copying"))
 			}
 		}
 		if readErr == io.EOF {
@@ -274,14 +271,14 @@ func copyExecutable(src, dst string, report func(int, string)) error {
 		os.Remove(tmp)
 		return err
 	}
-	// Windows cannot replace an EXE that is still open. The real error is reported
-	// instead of showing a completed installation that never happened.
+	// Windows cannot replace an EXE that is still running. Report the real
+	// error instead of showing a completed installation that did not happen.
 	if _, err := os.Stat(dst); err == nil {
 		backup := dst + ".previous"
 		_ = os.Remove(backup)
 		if err := os.Rename(dst, backup); err != nil {
 			os.Remove(tmp)
-			return fmt.Errorf("close ExtractLight before updating it and try again: %w", err)
+			return errorf("err.close_running", err)
 		}
 		if err := os.Rename(tmp, dst); err != nil {
 			_ = os.Rename(backup, dst)
@@ -296,7 +293,7 @@ func copyExecutable(src, dst string, report func(int, string)) error {
 	return nil
 }
 
-// removeMenuKeys removes the current menu and leftovers from earlier versions.
+// removeMenuKeys removes the current menu and leftover keys from older versions.
 func removeMenuKeys() {
 	for _, ext := range archiveExtensions {
 		for _, p := range menuLegacyPaths(ext) {
@@ -311,14 +308,14 @@ func removeOldVersion() {
 	_ = os.RemoveAll(filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "ExtraeloFacil"))
 }
 
-// registerShellMenu registers a single "ExtractLight" item per extension with
-// its six actions in a submenu (nested shell subkeys). Everything written comes
-// from menuRegistryValues, the same list used by the verification.
+// registerShellMenu registers one "ExtractLight" item per extension with its
+// six actions in a submenu (nested shell keys). Everything written comes from
+// menuRegistryValues, the same list verification uses.
 func registerShellMenu() error {
 	exe := installedExe()
 	for _, ext := range archiveExtensions {
 		for _, p := range menuLegacyPaths(ext) {
-			regDelete(p) // no duplicate or old keys
+			regDelete(p) // no duplicate or stale keys
 		}
 		for _, v := range menuRegistryValues(ext, exe) {
 			var err error
@@ -345,16 +342,16 @@ func verifyShellMenu(ext, exe string) error {
 	wantIcon := exe + ",0"
 	rootIcon, err := regGetString(menuRoot(ext), "Icon")
 	if err != nil || rootIcon != wantIcon {
-		return fmt.Errorf("the main ExtractLight icon was not registered correctly for %s", ext)
+		return errorf("err.root_icon", ext)
 	}
 	for _, it := range menuItems {
 		verb := menuRoot(ext) + `\shell\` + it.key
 		if !regExists(menuCommandPath(ext, it)) {
-			return fmt.Errorf("the ExtractLight action “%s” was not registered for %s", it.label, ext)
+			return errorf("err.action_missing", tr(it.labelKey), ext)
 		}
 		icon, err := regGetString(verb, "Icon")
 		if err != nil || icon != wantIcon {
-			return fmt.Errorf("the icon of the action “%s” was not registered correctly for %s", it.label, ext)
+			return errorf("err.action_icon", tr(it.labelKey), ext)
 		}
 	}
 	return nil
@@ -366,18 +363,18 @@ func installWithProgress(createDesktopShortcut bool, report func(int, string)) e
 			report(p, s)
 		}
 	}
-	update(3, "Preparing the installation...")
+	update(3, tr("install.preparing"))
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	if !embeddedAppIconAvailable() {
-		return fmt.Errorf("the executable does not contain the ExtractLight icon. Rebuild with build_windows.bat to generate the Windows resources")
+		return errorf("err.no_icon")
 	}
 	if err := os.MkdirAll(installDir(), 0o755); err != nil {
-		return fmt.Errorf("could not create the installation folder: %w", err)
+		return errorf("err.mkdir", err)
 	}
-	update(8, "Preparing the ExtractLight folder...")
+	update(8, tr("install.folder"))
 	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(installedExe())) {
 		if err := copyExecutable(self, installedExe(), report); err != nil {
 			return err
@@ -385,16 +382,16 @@ func installWithProgress(createDesktopShortcut bool, report func(int, string)) e
 	}
 	removeOldVersion()
 	if createDesktopShortcut {
-		update(82, "Creating the desktop shortcut...")
+		update(82, tr("install.shortcut"))
 		if err := createShortcut(desktopLink(), installedExe(), "ExtractLight"); err != nil {
 			return err
 		}
 	}
-	update(88, "Adding ExtractLight to the context menu...")
+	update(88, tr("install.menu"))
 	if err := registerShellMenu(); err != nil {
 		return err
 	}
-	update(95, "Registering ExtractLight in Installed apps...")
+	update(95, tr("install.register"))
 	quoted := `"` + installedExe() + `"`
 	metadata := []struct{ name, value string }{
 		{"DisplayName", appName},
@@ -402,7 +399,7 @@ func installWithProgress(createDesktopShortcut bool, report func(int, string)) e
 		{"DisplayVersion", appVersion},
 		{"Publisher", appName},
 		{"InstallLocation", installDir()},
-		{"UninstallString", quoted + " desinstalar"},
+		{"UninstallString", quoted + " uninstall"},
 		{"NoModify", "1"},
 		{"NoRepair", "1"},
 	}
@@ -412,14 +409,14 @@ func installWithProgress(createDesktopShortcut bool, report func(int, string)) e
 		}
 	}
 	if _, err := os.Stat(installedExe()); err != nil {
-		return fmt.Errorf("the executable is missing from the installation folder: %w", err)
+		return errorf("err.exe_missing", err)
 	}
 	for _, ext := range archiveExtensions {
 		if err := verifyShellMenu(ext, installedExe()); err != nil {
-			return fmt.Errorf("final verification: %w", err)
+			return errorf("err.final_check", err)
 		}
 	}
-	update(100, "Installation complete.")
+	update(100, tr("install.done"))
 	return nil
 }
 

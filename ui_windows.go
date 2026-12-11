@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,7 +62,6 @@ var (
 	pSetBkMode          = gdi32.NewProc("SetBkMode")
 	pSelectObject       = gdi32.NewProc("SelectObject")
 	pSHBrowseForFolderW = shell32.NewProc("SHBrowseForFolderW")
-	pShellExecuteW      = shell32.NewProc("ShellExecuteW")
 	pSHGetPathFromIDW   = shell32.NewProc("SHGetPathFromIDListW")
 	pOleInitialize      = ole32.NewProc("OleInitialize")
 	pCoTaskMemFree      = ole32.NewProc("CoTaskMemFree")
@@ -108,7 +108,7 @@ const (
 	swHide            = 0
 	swShow            = 5
 
-	// idCancel is the identifier IsDialogMessage uses for Esc.
+	// idCancel is the control ID IsDialogMessage uses for Esc.
 	idCancel = 2
 
 	imageIcon = 1
@@ -122,7 +122,7 @@ const (
 	dwmUseImmersiveDark = 20
 )
 
-// ---- Theme ---------------------------------------------------------------
+// ---- Tema ----------------------------------------------------------------
 
 type uiTheme struct {
 	dark                                       bool
@@ -177,12 +177,12 @@ var (
 	uiScale = 1.0
 )
 
-// ensureUI declares DPI awareness before creating the first window; without it
-// Windows scales the result and the interface looks blurry.
+// ensureUI sets the DPI awareness before creating the first window; without it
+// Windows scales the result and the UI looks blurry.
 //
-// System DPI (not per monitor) is declared on purpose: all measurements are
-// computed once with the system DPI, so on a monitor with a different scale
-// Windows scales the whole window instead of leaving the controls small.
+// System DPI (not per-monitor) is intentional: every measurement is computed
+// once from the system DPI, so on a monitor with a different scale Windows
+// scales the whole window instead of leaving the controls small.
 func ensureUI() {
 	uiOnce.Do(func() {
 		pSetDpiAwareness.Call(^uintptr(1)) // SYSTEM_AWARE
@@ -196,19 +196,19 @@ func ensureUI() {
 
 func px(v int) int { return int(math.Round(float64(v) * uiScale)) }
 
-// prepareUI is called at startup, before any window exists: the folder dialog
-// must also be created with DPI awareness already set.
+// prepareUI runs at startup, before any window exists: the folder picker must
+// also be created with the correct DPI awareness.
 func prepareUI() { ensureUI() }
 
-// outerSize turns the desired client area into the outer window size,
-// counting the border and title bar.
+// outerSize converts the desired client area into the outer window size,
+// including border and title bar.
 func outerSize(w, h int, style uintptr) (int, int) {
 	r := winRect{0, 0, int32(px(w)), int32(px(h))}
 	pAdjustWindowRect.Call(uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	return int(r.right - r.left), int(r.bottom - r.top)
 }
 
-// ---- Base types ----------------------------------------------------------
+// ---- Tipos base ----------------------------------------------------------
 
 type wndClassEx struct {
 	cbSize        uint32
@@ -290,8 +290,8 @@ func embeddedAppIconAvailable() bool {
 }
 
 // applyWindowTheme paints the title bar to match the content: without it, a
-// dark window keeps a white bar and looks patched up. The frame does not
-// redraw by itself: the non-client area must be recalculated.
+// dark window keeps a white title bar and looks broken. The frame does not
+// redraw itself, so the non-client area must be forced to recompute.
 func applyWindowTheme(hwnd uintptr, t uiTheme) {
 	dark := uint32(1)
 	if !t.dark {
@@ -299,8 +299,8 @@ func applyWindowTheme(hwnd uintptr, t uiTheme) {
 	}
 	pDwmSetWindowAttr.Call(hwnd, dwmUseImmersiveDark, uintptr(unsafe.Pointer(&dark)), 4)
 	pSetWindowPos.Call(hwnd, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoZOrder|swpNoActivate|swpFrameChanged)
-	// Dark mode for common controls is an API with no public name;
-	// without this call, a dark window keeps light buttons and checkboxes.
+	// The common-controls dark mode API is undocumented; without this call a
+	// dark window keeps light buttons and checkboxes.
 	setAppThemeMode(t.dark)
 	if t.dark {
 		allowDarkControl(hwnd)
@@ -309,7 +309,7 @@ func applyWindowTheme(hwnd uintptr, t uiTheme) {
 
 var uxOrdinals sync.Map
 
-// uxthemeOrdinal resolves a uxtheme function exported by ordinal only.
+// uxthemeOrdinal resolves a uxtheme function exported only by ordinal.
 func uxthemeOrdinal(ordinal uint16) uintptr {
 	if v, ok := uxOrdinals.Load(ordinal); ok {
 		return v.(uintptr)
@@ -323,8 +323,8 @@ func uxthemeOrdinal(ordinal uint16) uintptr {
 	return addr
 }
 
-// setAppThemeMode(135 = SetPreferredAppMode) decides whether controls are drawn
-// light or dark. 2 = ForceDark, 3 = ForceLight.
+// setAppThemeMode (135 = SetPreferredAppMode) selects light or dark controls.
+// 2 = ForceDark, 3 = ForceLight.
 func setAppThemeMode(dark bool) {
 	addr := uxthemeOrdinal(135)
 	if addr == 0 {
@@ -337,7 +337,7 @@ func setAppThemeMode(dark bool) {
 	syscall.SyscallN(addr, mode)
 }
 
-// allowDarkControl(133 = AllowDarkModeForWindow) enables the dark theme for a
+// allowDarkControl (133 = AllowDarkModeForWindow) enables dark mode for a
 // specific window or control.
 func allowDarkControl(h uintptr) {
 	if h == 0 {
@@ -348,7 +348,7 @@ func allowDarkControl(h uintptr) {
 	}
 }
 
-// styleControls applies the dark theme to native controls (buttons, edit boxes,
+// styleControls applies dark mode to native controls (buttons, edits,
 // checkboxes) when needed.
 func styleControls(t uiTheme, handles ...uintptr) {
 	if !t.dark {
@@ -362,7 +362,7 @@ func styleControls(t uiTheme, handles ...uintptr) {
 	}
 }
 
-// ---- Painting ------------------------------------------------------------
+// ---- Painting -----------------------------------------------------------
 
 func fill(hdc uintptr, r winRect, color uintptr) {
 	brush, _, _ := pCreateSolidBrush.Call(color)
@@ -383,7 +383,7 @@ func textIn(hdc uintptr, x, y, w, h int, s string, flags uintptr) {
 
 // ---- Progress window -----------------------------------------------------
 
-// formatDuration turns seconds into mm:ss or h:mm:ss.
+// formatDuration converts seconds to mm:ss or h:mm:ss.
 func formatDuration(seconds float64) string {
 	s := int(seconds + 0.5)
 	if s < 0 {
@@ -396,8 +396,8 @@ func formatDuration(seconds float64) string {
 }
 
 // runWithProgress shows progress in its own window. The bar is a thin track:
-// the filled part is what has been processed and, in destructive mode, the part
-// in another shade is the space already returned to disk.
+// the filled part is processed data and, in destructive mode, the lighter
+// overlay is the space already returned to the disk.
 func runWithProgress(title string, destructive bool, work func(*Progress) error) error {
 	ensureUI()
 	theme := currentTheme()
@@ -420,7 +420,7 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 	var barRect winRect
 	fin := make(chan error, 1)
 
-	// State for the speed and remaining time calculation.
+	// Rate and time-remaining state.
 	var rate, lastDone int64
 	var lastSample time.Time
 
@@ -456,7 +456,7 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 			pSelectObject.Call(hdc, brandFont)
 			textIn(hdc, px(24), px(16), px(240), px(24), appName, dtLeft)
 
-			// Bar: track, processed part and, on top, what has been returned to disk.
+			// Bar: track, processed part and, above it, space already freed.
 			fill(hdc, barRect, theme.track)
 			width := float64(barRect.right - barRect.left)
 			total := p.Total.Load()
@@ -475,7 +475,7 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 					}
 				}
 			} else if !p.Cancel.Load() {
-				// The total is not known yet: a short band moves along the track.
+				// Total size is not known yet: a short band sweeps the track.
 				seg := width * 0.22
 				phase := float64(time.Now().UnixMilli()%1500) / 1500
 				x := phase*(width+seg) - seg
@@ -510,17 +510,17 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 			setText(nameLabel, name)
 			status := p.Status()
 			if status == "" {
-				status = "Preparing extraction…"
+				status = tr("progress.preparing")
 			}
 			setText(statusLabel, status)
 			if total > 0 {
 				setText(percentLabel, fmt.Sprintf("%.0f%%", percent))
-				stats := fmt.Sprintf("%s of %s", humanBytes(done), humanBytes(total))
+				stats := tr("progress.stats", humanBytes(done), humanBytes(total))
 				if rate > 0 && done < total {
-					stats += fmt.Sprintf(" · %s/s · %s left", humanBytes(rate), formatDuration(float64(total-done)/float64(rate)))
+					stats += tr("progress.remaining", humanBytes(rate), formatDuration(float64(total-done)/float64(rate)))
 				}
 				if destructive && p.Freed.Load() > 0 {
-					stats += fmt.Sprintf(" · %s freed", humanBytes(p.Freed.Load()))
+					stats += tr("progress.freed", humanBytes(p.Freed.Load()))
 				}
 				setText(statsLabel, stats)
 			} else {
@@ -528,7 +528,7 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 				setText(statsLabel, "")
 			}
 			if destructive {
-				setText(safetyLabel, "The original's space is freed while extracting, if the format and disk allow it.")
+				setText(safetyLabel, tr("progress.safety"))
 			} else {
 				setText(safetyLabel, "")
 			}
@@ -538,16 +538,16 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 		case wmCommand:
 			if wp&0xFFFF == idCancel {
 				p.Cancel.Store(true)
-				setText(statusLabel, "Cancelling…")
-				setText(statsLabel, "It will stop at the next safe point.")
+				setText(statusLabel, tr("progress.cancelling"))
+				setText(statsLabel, tr("progress.cancelling_detail"))
 				setText(safetyLabel, "")
 			}
 			return 0
 
 		case wmClose:
 			p.Cancel.Store(true)
-			setText(statusLabel, "Cancelling…")
-			setText(statsLabel, "It will stop at the next safe point.")
+			setText(statusLabel, tr("progress.cancelling"))
+			setText(statsLabel, tr("progress.cancelling_detail"))
 			setText(safetyLabel, "")
 			return 0
 
@@ -611,11 +611,11 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 	pSendMessageW.Call(hwnd, wmSetIcon, 1, icon)
 
 	nameLabel = child("STATIC", "", ssLeft|wsChild|wsVisible, 24, 70, 200, 24, hwnd, 0, inst, titleFont)
-	statusLabel = child("STATIC", "Preparing extraction…", ssLeft|wsChild|wsVisible, 24, 98, 200, 20, hwnd, 0, inst, bodyFont)
+	statusLabel = child("STATIC", tr("progress.preparing"), ssLeft|wsChild|wsVisible, 24, 98, 200, 20, hwnd, 0, inst, bodyFont)
 	percentLabel = child("STATIC", "", ssRight|wsChild|wsVisible, 400, 96, 70, 22, hwnd, 0, inst, numberFont)
 	statsLabel = child("STATIC", "", ssLeft|wsChild|wsVisible, 24, 142, 200, 18, hwnd, 0, inst, smallFont)
 	safetyLabel = child("STATIC", "", ssLeft|wsChild|wsVisible, 24, 168, 200, 18, hwnd, 0, inst, smallFont)
-	cancelButton = child("BUTTON", "Cancel", wsChild|wsTabStop|wsVisible|bsPushButton,
+	cancelButton = child("BUTTON", tr("button.cancel"), wsChild|wsTabStop|wsVisible|bsPushButton,
 		400, 180, 104, 30, hwnd, idCancel, inst, buttonFont)
 	styleControls(theme, cancelButton)
 
@@ -628,13 +628,13 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					err = fmt.Errorf("internal error: %v", r)
+					err = errorf("progress.internal_error", r)
 				}
 			}()
 			err = work(p)
 		}()
 		fin <- err
-		time.Sleep(220 * time.Millisecond) // so that 100% can be seen
+		time.Sleep(220 * time.Millisecond) // let the 100% state become visible
 		pPostMessageW.Call(hwnd, wmApp, 0, 0)
 	}()
 
@@ -671,7 +671,7 @@ func clamp01f(v float64) float64 {
 	return v
 }
 
-// ---- Branded dialogs -----------------------------------------------------
+// ---- Branded dialogs ----------------------------------------------------
 
 type brandButton struct {
 	id    int
@@ -689,7 +689,8 @@ type brandDialogSpec struct {
 	onClick func(int) bool // true closes the window
 }
 
-// showBrandDialog is the shared dialog for information and the main screen.
+// showBrandDialog is the shared dialog for information screens and the main
+// window.
 func showBrandDialog(spec brandDialogSpec) {
 	ensureUI()
 	theme := currentTheme()
@@ -793,7 +794,7 @@ func showBrandDialog(spec brandDialogSpec) {
 
 	buttons := spec.buttons
 	if len(buttons) == 0 {
-		buttons = []brandButton{{id: 1, label: "Close"}}
+		buttons = []brandButton{{id: 1, label: tr("button.close")}}
 	}
 	buttonW, buttonH, gap := 112, 32, 8
 	total := len(buttons)*buttonW + (len(buttons)-1)*gap
@@ -832,9 +833,9 @@ func showBrandDialog(spec brandDialogSpec) {
 
 var brandClassCounter atomic.Uint64
 
-// ---- Setup wizard --------------------------------------------------------
+// ---- Installer wizard ---------------------------------------------------
 
-// installStep describes a row of the step list.
+// installStep describes one row in the step list.
 type installStep struct {
 	glyph, label uintptr
 	state        int
@@ -914,8 +915,8 @@ func (p *installerProgress) reportInstall(pct int, wantDesktop bool, detail stri
 	p.report(-1, 0, detail)
 }
 
-// showInstallerWizard is the wizard shown when the installer is run.
-// The steps reflect what has really been done, with no made-up bars.
+// showInstallerWizard is the window shown when the installer starts. The steps
+// reflect what has actually happened; there are no fake progress bars.
 func showInstallerWizard() {
 	ensureUI()
 	theme := currentTheme()
@@ -934,25 +935,23 @@ func showInstallerWizard() {
 		idInstall = 1
 		idFinish  = 4
 		idDesktop = 5
-		idSupport = 6
 		w, h      = 560, 380
 	)
 
 	var (
 		heading, body, detail, checkbox           uintptr
 		installButton, cancelButton, finishButton uintptr
-		supportButton                             uintptr
 		steps                                     [installStepCount]installStep
-		state                                     int // 0 start, 1 installing, 2 done, 3 error
+		state                                     int // 0 start, 1 installing, 2 ready, 3 error
 		wantDesktop                               bool
 	)
 	progress := &installerProgress{}
 
 	stepLabels := [installStepCount]string{
-		"Copy the application",
-		"Create the shortcut",
-		"Add to the context menu",
-		"Register in Installed apps",
+		tr("wizard.step.copy"),
+		tr("wizard.step.shortcut"),
+		tr("wizard.step.menu"),
+		tr("wizard.step.uninstall"),
 	}
 
 	proc := syscall.NewCallback(func(hd, msg, wp, lp uintptr) uintptr {
@@ -997,17 +996,16 @@ func showInstallerWizard() {
 				pShowWindow.Call(cancelButton, swHide)
 				if errText != "" {
 					state = 3
-					setText(heading, "The installation did not complete")
+					setText(heading, tr("wizard.failed"))
 					setText(body, errText)
-					setText(detail, "Fix the problem and run the installer again.")
-					setText(finishButton, "Close")
+					setText(detail, tr("wizard.failed_detail"))
+					setText(finishButton, tr("button.close"))
 				} else {
 					state = 2
-					setText(heading, "Installation complete")
-					setText(body, "ExtractLight is now in the context menu of your archives. It is free: your support helps me test and maintain it.")
-					pShowWindow.Call(supportButton, swShow)
-					setText(detail, "On Windows 11 it is under “Show more options”.")
-					setText(finishButton, "Done")
+					setText(heading, tr("wizard.done"))
+					setText(body, tr("wizard.done_body"))
+					setText(detail, tr("wizard.done_detail"))
+					setText(finishButton, tr("button.done"))
 				}
 				pShowWindow.Call(finishButton, swShow)
 				pSetFocus.Call(finishButton)
@@ -1021,8 +1019,8 @@ func showInstallerWizard() {
 				state = 1
 				checked, _, _ := pSendMessageW.Call(checkbox, 0x00F0, 0, 0) // BM_GETCHECK
 				wantDesktop = checked == 1
-				setText(heading, "Installing ExtractLight")
-				setText(body, "Copying files and setting up Explorer. Do not close this window.")
+				setText(heading, tr("wizard.installing"))
+				setText(body, tr("wizard.installing_body"))
 				pShowWindow.Call(checkbox, swHide)
 				pShowWindow.Call(installButton, swHide)
 				pShowWindow.Call(cancelButton, swHide)
@@ -1037,9 +1035,6 @@ func showInstallerWizard() {
 			case id == idFinish && (state == 2 || state == 3):
 				pDestroyWindow.Call(hd)
 				return 0
-			case id == idSupport && state == 2:
-				openSupportPage()
-				return 0
 			case id == idCancel && state == 0:
 				pDestroyWindow.Call(hd)
 				return 0
@@ -1048,7 +1043,7 @@ func showInstallerWizard() {
 
 		case wmClose:
 			if state == 1 {
-				setText(detail, "Installation in progress. Wait for it to finish.")
+				setText(detail, tr("wizard.busy"))
 				return 0
 			}
 			pDestroyWindow.Call(hd)
@@ -1097,31 +1092,30 @@ func showInstallerWizard() {
 	sh, _, _ := pGetSystemMetrics.Call(1)
 	style := uintptr(wsOverlapped | wsCaption | wsSysMenu)
 	ow, oh := outerSize(w, h, style)
-	hwnd, _, _ := pCreateWindowExW.Call(wsExControlParent, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(u16("ExtractLight Setup"))),
+	hwnd, _, _ := pCreateWindowExW.Call(wsExControlParent, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(u16(tr("wizard.title")))),
 		style, uintptr((int(sw)-ow)/2), uintptr((int(sh)-oh)/2), uintptr(ow), uintptr(oh), 0, 0, inst, 0)
 	if hwnd == 0 {
-		showError(appName, "Could not open the setup wizard.")
+		showError(appName, tr("wizard.open_failed"))
 		return
 	}
 	applyWindowTheme(hwnd, theme)
 	pSendMessageW.Call(hwnd, wmSetIcon, 0, smallIcon)
 	pSendMessageW.Call(hwnd, wmSetIcon, 1, icon)
 
-	heading = child("STATIC", "Install ExtractLight", ssLeft|wsChild|wsVisible, 24, 24, w-48, 30, hwnd, 0, inst, titleFont)
-	body = child("STATIC", "Adds six actions to the context menu of archives. No administrator rights needed.", ssLeft|wsChild|wsVisible, 24, 60, w-48, 56, hwnd, 0, inst, bodyFont)
+	heading = child("STATIC", tr("wizard.heading"), ssLeft|wsChild|wsVisible, 24, 24, w-48, 30, hwnd, 0, inst, titleFont)
+	body = child("STATIC", tr("wizard.body"), ssLeft|wsChild|wsVisible, 24, 60, w-48, 56, hwnd, 0, inst, bodyFont)
 	for i := 0; i < installStepCount; i++ {
 		y := 130 + i*26
 		steps[i].glyph = child("STATIC", "○", ssLeft|wsChild|wsVisible, 24, y, 18, 20, hwnd, 0, inst, labelFont)
 		steps[i].label = child("STATIC", stepLabels[i], ssLeft|wsChild|wsVisible, 46, y, w-70, 20, hwnd, 0, inst, labelFont)
 		steps[i].state = stepPending
 	}
-	detail = child("STATIC", "It will be installed in "+installDir(), ssLeft|wsChild|wsVisible|ssEndEllipsis, 24, 246, w-48, 18, hwnd, 0, inst, smallFont)
-	checkbox = child("BUTTON", "Create a desktop shortcut", wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 24, 274, 360, 22, hwnd, idDesktop, inst, labelFont)
-	installButton = child("BUTTON", "Install", wsChild|wsVisible|wsTabStop|bsDefaultButton, w-24-104-8-104, h-24-32, 104, 32, hwnd, idInstall, inst, buttonFont)
-	cancelButton = child("BUTTON", "Cancel", wsChild|wsVisible|wsTabStop|bsPushButton, w-24-104, h-24-32, 104, 32, hwnd, idCancel, inst, buttonFont)
-	finishButton = child("BUTTON", "Done", wsChild|wsTabStop|bsPushButton, w-24-104, h-24-32, 104, 32, hwnd, idFinish, inst, buttonFont)
-	supportButton = child("BUTTON", "Support on Ko-fi", wsChild|wsTabStop|bsPushButton, 24, h-24-32, 136, 32, hwnd, idSupport, inst, buttonFont)
-	styleControls(theme, checkbox, installButton, cancelButton, finishButton, supportButton)
+	detail = child("STATIC", tr("wizard.install_dir", installDir()), ssLeft|wsChild|wsVisible|ssEndEllipsis, 24, 246, w-48, 18, hwnd, 0, inst, smallFont)
+	checkbox = child("BUTTON", tr("wizard.shortcut"), wsChild|wsVisible|wsTabStop|bsAutoCheckBox, 24, 274, 360, 22, hwnd, idDesktop, inst, labelFont)
+	installButton = child("BUTTON", tr("button.install"), wsChild|wsVisible|wsTabStop|bsDefaultButton, w-24-104-8-104, h-24-32, 104, 32, hwnd, idInstall, inst, buttonFont)
+	cancelButton = child("BUTTON", tr("button.cancel"), wsChild|wsVisible|wsTabStop|bsPushButton, w-24-104, h-24-32, 104, 32, hwnd, idCancel, inst, buttonFont)
+	finishButton = child("BUTTON", tr("button.done"), wsChild|wsTabStop|bsPushButton, w-24-104, h-24-32, 104, 32, hwnd, idFinish, inst, buttonFont)
+	styleControls(theme, checkbox, installButton, cancelButton, finishButton)
 	pSetFocus.Call(installButton)
 	pShowWindow.Call(hwnd, 1)
 
@@ -1145,7 +1139,7 @@ func showInstallerWizard() {
 	pDeleteObject.Call(bg)
 }
 
-// ---- Password ------------------------------------------------------------
+// ---- Password -----------------------------------------------------------
 
 // askPassword asks for the password of an encrypted archive.
 func askPassword(title, msg string) (string, bool) {
@@ -1235,10 +1229,10 @@ func askPassword(title, msg string) (string, bool) {
 	pSendMessageW.Call(hwnd, wmSetIcon, 1, icon)
 
 	child("STATIC", msg, ssLeft|wsChild|wsVisible, 28, 24, w-56, 46, hwnd, 0, inst, bodyFont)
-	child("STATIC", "Password", ssLeft|wsChild|wsVisible, 30, 80, 120, 18, hwnd, 0, inst, labelFont)
+	child("STATIC", tr("password.label"), ssLeft|wsChild|wsVisible, 30, 80, 120, 18, hwnd, 0, inst, labelFont)
 	edit = child("EDIT", "", wsChild|wsVisible|wsTabStop|0x0020|0x0080|0x0200, 30, 100, w-60, 30, hwnd, 3, inst, editFont)
-	accept := child("BUTTON", "OK", wsChild|wsVisible|wsTabStop|bsDefaultButton, w-28-112-8-112, h-24-32, 112, 32, hwnd, 1, inst, buttonFont)
-	cancel := child("BUTTON", "Cancel", wsChild|wsVisible|wsTabStop|bsPushButton, w-28-112, h-24-32, 112, 32, hwnd, idCancel, inst, buttonFont)
+	accept := child("BUTTON", tr("button.accept"), wsChild|wsVisible|wsTabStop|bsDefaultButton, w-28-112-8-112, h-24-32, 112, 32, hwnd, 1, inst, buttonFont)
+	cancel := child("BUTTON", tr("button.cancel"), wsChild|wsVisible|wsTabStop|bsPushButton, w-28-112, h-24-32, 112, 32, hwnd, idCancel, inst, buttonFont)
 	styleControls(theme, edit, accept, cancel)
 	pSetFocus.Call(edit)
 	pShowWindow.Call(hwnd, 1)
@@ -1263,7 +1257,7 @@ func askPassword(title, msg string) (string, bool) {
 	return result, ok
 }
 
-// ---- Messages ------------------------------------------------------------
+// ---- Notifications ------------------------------------------------------
 
 func messageBox(title, msg string, flags uintptr) int {
 	r, _, _ := pMessageBoxW.Call(0, uintptr(unsafe.Pointer(u16(msg))), uintptr(unsafe.Pointer(u16(title))), flags)
@@ -1276,7 +1270,7 @@ func askYesNo(title, msg string) bool {
 	return messageBox(title, msg, 0x24) == 6 // MB_YESNO | MB_ICONQUESTION
 }
 func confirmDestructive() bool {
-	return messageBox(appName, "Destructive extraction frees the archive's space bit by bit while extracting, and it cannot be undone.\n\nIf you cancel it or something fails (password, full disk, damaged file, power cut), the original may become unusable. If all goes well, whatever is left of it is deleted.\n\nSome formats and disks do not allow freeing it in parts.\n\nDo you want to continue?", 0x34|0x100) == 6 // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2
+	return messageBox(appName, tr("destructive.confirm"), 0x34|0x100) == 6 // MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2
 }
 
 // pickFolder opens the Windows folder picker.
@@ -1292,7 +1286,7 @@ func pickFolder(title string) (string, bool) {
 		fn      uintptr
 		lparam  uintptr
 		image   int32
-	}{display: &display[0], title: u16(title), flags: 0x1 | 0x10 | 0x40} // folders only, text box, new style
+	}{display: &display[0], title: u16(title), flags: 0x1 | 0x10 | 0x40} // folders, edit box, new style
 	pidl, _, _ := pSHBrowseForFolderW.Call(uintptr(unsafe.Pointer(&bi)))
 	if pidl == 0 {
 		return "", false
@@ -1306,90 +1300,132 @@ func pickFolder(title string) (string, bool) {
 	return syscall.UTF16ToString(buf), true
 }
 
-// ---- Supporting the project -----------------------------------------------
-
-// openSupportPage opens Ko-fi in the browser. Only called when the button is clicked.
-func openSupportPage() {
-	pShellExecuteW.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16(supportURL))), 0, 0, swShow)
-}
-
 // ---- Installation screens -----------------------------------------------
 
 func showInstallSuccess() {
 	showBrandDialog(brandDialogSpec{
-		title:   "ExtractLight Setup",
-		heading: "ExtractLight has been installed",
-		body:    "The context menu now has the six extraction actions and the app is registered in Installed apps.",
-		hint:    "Right-click an archive → Show more options → ExtractLight",
-		buttons: []brandButton{{id: 20, label: "Support on Ko-fi"}, {id: 1, label: "Close"}},
+		title:   tr("success.title"),
+		heading: tr("success.heading"),
+		body:    tr("success.body"),
+		hint:    tr("success.hint"),
+		buttons: []brandButton{{id: 1, label: tr("button.close")}},
 		width:   560,
 		height:  264,
-		onClick: func(id int) bool {
-			if id == 20 {
-				openSupportPage()
-				return false
-			}
-			return true
-		},
 	})
 }
 
 func showUninstallSuccess() {
 	showBrandDialog(brandDialogSpec{
-		title:   "Uninstall ExtractLight",
-		heading: "ExtractLight has been uninstalled",
-		body:    "The context menu, the Installed apps entry and the application files have been removed.",
-		buttons: []brandButton{{id: 1, label: "Close"}},
+		title:   tr("uninstall.title"),
+		heading: tr("uninstall.heading"),
+		body:    tr("uninstall.body"),
+		buttons: []brandButton{{id: 1, label: tr("button.close")}},
 		width:   540,
 		height:  224,
 	})
 }
 
 func showInstalledHome() {
-	showBrandDialog(brandDialogSpec{
-		title:   appName,
-		heading: "ExtractLight is already installed",
-		body:    "The context menu is active. From here you can repair the integration or remove the app.",
-		hint:    "Right-click an archive → Show more options → ExtractLight",
-		buttons: []brandButton{
-			{id: 20, label: "Support on Ko-fi"},
-			{id: 10, label: "Repair"},
-			{id: 11, label: "Uninstall"},
-			{id: 12, label: "Close"},
-		},
-		width:  580,
-		height: 252,
-		onClick: func(id int) bool {
-			switch id {
-			case 20:
-				openSupportPage()
-				return false
-			case 10:
-				if err := install(); err != nil {
-					showError(appName, "Could not repair the integration:\n"+err.Error())
-				} else {
-					showInstallSuccess()
-				}
-				return true
-			case 11:
-				if askYesNo(appName, "Do you want to uninstall ExtractLight and remove it from the context menu?") {
-					if err := uninstall(); err != nil {
-						showError(appName, "Could not uninstall:\n"+err.Error())
+	for {
+		openLanguage := false
+		showBrandDialog(brandDialogSpec{
+			title:   appName,
+			heading: tr("home.heading"),
+			body:    tr("home.body"),
+			hint:    tr("home.hint"),
+			buttons: []brandButton{
+				{id: 13, label: tr("button.language")},
+				{id: 10, label: tr("button.repair")},
+				{id: 11, label: tr("button.uninstall")},
+				{id: 12, label: tr("button.close")},
+			},
+			width:  620,
+			height: 252,
+			onClick: func(id int) bool {
+				switch id {
+				case 13:
+					openLanguage = true
+					return true
+				case 10:
+					if err := install(); err != nil {
+						showError(appName, tr("home.repair_failed", err))
 					} else {
-						showUninstallSuccess()
+						showInstallSuccess()
 					}
+					return true
+				case 11:
+					if askYesNo(appName, tr("home.confirm_uninstall")) {
+						if err := uninstall(); err != nil {
+							showError(appName, tr("uninstall.error", err))
+						} else {
+							showUninstallSuccess()
+						}
+						return true
+					}
+					return false
+				case 12:
 					return true
 				}
 				return false
-			case 12:
-				return true
-			}
-			return false
-		},
-	})
+			},
+		})
+		if !openLanguage {
+			return
+		}
+		showLanguagePicker()
+	}
 }
 
-// ---- Installer step states -----------------------------------------------
+// showLanguagePicker changes the interface language and persists the choice.
+// When the app is installed, the context menu is rewritten so it matches.
+func showLanguagePicker() {
+	chosen := uiLang
+	changed := false
+	showBrandDialog(brandDialogSpec{
+		title:   tr("language.title"),
+		heading: tr("language.heading"),
+		body:    tr("language.body"),
+		buttons: []brandButton{
+			{id: 20, label: "English"},
+			{id: 21, label: "Español"},
+			{id: idCancel, label: tr("button.cancel")},
+		},
+		width:  480,
+		height: 224,
+		onClick: func(id int) bool {
+			switch id {
+			case 20:
+				chosen, changed = langEN, true
+			case 21:
+				chosen, changed = langES, true
+			}
+			return true
+		},
+	})
+	if !changed || chosen == uiLang {
+		return
+	}
+	uiLang = chosen
+	if err := saveLang(chosen); err != nil {
+		showError(appName, tr("language.failed", err))
+	}
+	reloadShellLanguage()
+}
+
+// reloadShellLanguage re-registers the menu when the app is installed, so the
+// context menu uses the newly selected language. A portable run has no menu.
+func reloadShellLanguage() {
+	if _, err := os.Stat(installedExe()); err != nil {
+		return
+	}
+	if err := registerShellMenu(); err != nil {
+		showError(appName, tr("home.repair_failed", err))
+		return
+	}
+	refreshShell()
+}
+
+// ---- Installer step states ----------------------------------------------
 
 const (
 	stepPending = iota

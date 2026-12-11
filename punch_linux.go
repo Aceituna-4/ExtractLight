@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-// Linux version: only used to test the engine without Windows.
+// Linux build: only meant to test the engine outside Windows.
 func enableSparse(f *os.File) bool { return true }
 
 func punchHole(f *os.File, off, end int64) error {
