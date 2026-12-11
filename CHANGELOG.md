@@ -6,6 +6,7 @@
 - The language picker lays the languages out in a grid and labels each one with its own name, so the right entry is recognizable before switching.
 - `EXTRACTLIGHT_LANG` now accepts any of the supported language codes (`en`, `es`, `pt`, `fr`, `de`, `ru`, `zh`, `ja`, `ko`, `ar`), including regional tags such as `pt-BR` or `zh-CN`.
 - Missing translations fall back to English per key instead of showing the internal key, and the catalog test rejects a language with a missing entry or a mismatched format verb.
+- Wording review of the translations: clearer "free the original's space" menu items, the French label for "Show more options", capitalization in German and Russian, and smaller fixes in Spanish, Portuguese, Chinese, Japanese, Korean and Arabic.
 - Version 1.7.0.0 in the executable and in Installed apps.
 
 ## 1.6.0 - English and Spanish interface

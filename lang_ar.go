@@ -117,7 +117,7 @@ var arabic = map[string]string{
 	"success.heading":               "تم تثبيت ExtractLight",
 	"success.hint":                  "انقر بزر الماوس الأيمن على أرشيف ← إظهار المزيد من الخيارات ← ExtractLight",
 	"success.title":                 "إعداد ExtractLight",
-	"title.multi":                   "%s - %d أرشيفات",
+	"title.multi":                   "%s - عدد الأرشيفات: %d",
 	"uninstall.body":                "تمت إزالة قائمة السياق وإدخال التطبيقات المثبتة وملفات التطبيق.",
 	"uninstall.error":               "تعذّر إلغاء التثبيت:\n%v",
 	"uninstall.heading":             "تم إلغاء تثبيت ExtractLight",
