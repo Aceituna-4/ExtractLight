@@ -1,0 +1,14 @@
+{
+    "version": "REPLACE_WITH_VERSION",
+    "description": "Extract RAR, ZIP, 7z, TAR and more from the Windows Explorer right-click menu",
+    "homepage": "https://github.com/Aceituna-4/ExtractLight",
+    "license": "MIT",
+    "url": "https://github.com/Aceituna-4/ExtractLight/releases/download/vREPLACE_WITH_VERSION/ExtractLight-Setup.exe",
+    "hash": "REPLACE_WITH_SHA256",
+    "innosetup": false,
+    "notes": "Run ExtractLight-Setup.exe from the Scoop cache to finish the installation.",
+    "checkver": "github",
+    "autoupdate": {
+        "url": "https://github.com/Aceituna-4/ExtractLight/releases/download/v$version/ExtractLight-Setup.exe"
+    }
+}

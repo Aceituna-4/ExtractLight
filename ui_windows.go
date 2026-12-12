@@ -405,7 +405,7 @@ func formatDuration(seconds float64) string {
 func runWithProgress(title string, destructive bool, work func(*Progress) error) error {
 	ensureUI()
 	theme := currentTheme()
-	p := &Progress{Destructive: destructive}
+	p := &Progress{Destructive: destructive, AskConflict: askConflict}
 	name := strings.TrimPrefix(title, appName+" - ")
 
 	inst, _, _ := pGetModuleHandleW.Call(0)
@@ -420,7 +420,8 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 	buttonFont := makeFont(px(13), 600)
 	bg, _, _ := pCreateSolidBrush.Call(theme.canvas)
 
-	var hwnd, nameLabel, statusLabel, statsLabel, safetyLabel, percentLabel, cancelButton uintptr
+	var hwnd, nameLabel, statusLabel, statsLabel, safetyLabel, percentLabel, cancelButton, pauseButton uintptr
+	var tbar *taskbarProgress
 	var barRect winRect
 	fin := make(chan error, 1)
 
@@ -440,6 +441,7 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 		pMoveWindow.Call(statsLabel, uintptr(left), uintptr(px(142)), uintptr(right-left), uintptr(px(18)), 1)
 		pMoveWindow.Call(safetyLabel, uintptr(left), uintptr(px(168)), uintptr(right-left), uintptr(px(18)), 1)
 		pMoveWindow.Call(cancelButton, uintptr(right-px(104)), uintptr(ch-px(20)-px(30)), uintptr(px(104)), uintptr(px(30)), 1)
+		pMoveWindow.Call(pauseButton, uintptr(right-px(104)-px(8)-px(104)), uintptr(ch-px(20)-px(30)), uintptr(px(104)), uintptr(px(30)), 1)
 	}
 
 	proc := syscall.NewCallback(func(h, msg, wp, lp uintptr) uintptr {
@@ -516,6 +518,17 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 			if status == "" {
 				status = tr("progress.preparing")
 			}
+			if p.Paused.Load() {
+				status = tr("progress.paused")
+			}
+			switch {
+			case p.Paused.Load():
+				tbar.set(tbpfPaused, done, max64(total, 1))
+			case total > 0:
+				tbar.set(tbpfNormal, done, total)
+			default:
+				tbar.set(tbpfIndeterminate, 0, 0)
+			}
 			setText(statusLabel, status)
 			if total > 0 {
 				setText(percentLabel, fmt.Sprintf("%.0f%%", percent))
@@ -540,7 +553,18 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 			return 0
 
 		case wmCommand:
+			if wp&0xFFFF == idPause && !p.Cancel.Load() {
+				nowPaused := !p.Paused.Load()
+				p.Paused.Store(nowPaused)
+				if nowPaused {
+					setText(pauseButton, tr("button.resume"))
+				} else {
+					setText(pauseButton, tr("button.pause"))
+				}
+				return 0
+			}
 			if wp&0xFFFF == idCancel {
+				p.Paused.Store(false)
 				p.Cancel.Store(true)
 				setText(statusLabel, tr("progress.cancelling"))
 				setText(statsLabel, tr("progress.cancelling_detail"))
@@ -549,6 +573,7 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 			return 0
 
 		case wmClose:
+			p.Paused.Store(false)
 			p.Cancel.Store(true)
 			setText(statusLabel, tr("progress.cancelling"))
 			setText(statsLabel, tr("progress.cancelling_detail"))
@@ -621,7 +646,11 @@ func runWithProgress(title string, destructive bool, work func(*Progress) error)
 	safetyLabel = child("STATIC", "", ssLeft|wsChild|wsVisible, 24, 168, 200, 18, hwnd, 0, inst, smallFont)
 	cancelButton = child("BUTTON", tr("button.cancel"), wsChild|wsTabStop|wsVisible|bsPushButton,
 		400, 180, 104, 30, hwnd, idCancel, inst, buttonFont)
-	styleControls(theme, cancelButton)
+	pauseButton = child("BUTTON", tr("button.pause"), wsChild|wsTabStop|wsVisible|bsPushButton,
+		288, 180, 104, 30, hwnd, idPause, inst, buttonFont)
+	styleControls(theme, cancelButton, pauseButton)
+	tbar = newTaskbarProgress(hwnd)
+	defer tbar.release()
 
 	layout()
 	pShowWindow.Call(hwnd, 1)
@@ -1399,7 +1428,7 @@ func showUninstallSuccess() {
 
 func showInstalledHome() {
 	for {
-		openLanguage := false
+		openLanguage, openOptions := false, false
 		showBrandDialog(brandDialogSpec{
 			title:   appName,
 			heading: tr("home.heading"),
@@ -1408,11 +1437,12 @@ func showInstalledHome() {
 			buttons: []brandButton{
 				{id: 20, label: tr("button.support")},
 				{id: 13, label: tr("button.language")},
+				{id: 14, label: tr("button.options")},
 				{id: 10, label: tr("button.repair")},
 				{id: 11, label: tr("button.uninstall")},
 				{id: 12, label: tr("button.close")},
 			},
-			width:  700,
+			width:  780,
 			height: 252,
 			onClick: func(id int) bool {
 				switch id {
@@ -1421,6 +1451,9 @@ func showInstalledHome() {
 					return false
 				case 13:
 					openLanguage = true
+					return true
+				case 14:
+					openOptions = true
 					return true
 				case 10:
 					if err := install(); err != nil {
@@ -1445,10 +1478,14 @@ func showInstalledHome() {
 				return false
 			},
 		})
-		if !openLanguage {
+		switch {
+		case openLanguage:
+			showLanguagePicker()
+		case openOptions:
+			showOptions()
+		default:
 			return
 		}
-		showLanguagePicker()
 	}
 }
 
