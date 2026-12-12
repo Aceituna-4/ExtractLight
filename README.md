@@ -11,7 +11,9 @@
   <a href="https://ko-fi.com/aceituna_4"><img src="https://img.shields.io/badge/Ko--fi-Support-ff5e5b?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
-**ExtractLight extracts RAR, ZIP, 7z, TAR and more straight from the Windows Explorer right-click menu, with no main window.** Short on disk space? Its destructive mode frees the archive's space while extracting, when the format and filesystem allow it.
+**Extract big archives even when your disk can't hold both the archive and its contents.** ExtractLight's destructive mode frees the archive's space while it extracts, when the format and filesystem allow it. It runs from the Windows Explorer right-click menu with no main window, handles RAR, ZIP, 7z, TAR and more, and works alongside your usual extractor.
+
+> The animation above is an illustration, not a screen capture.
 
 ## Language
 
