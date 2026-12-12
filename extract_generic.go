@@ -26,15 +26,6 @@ const (
 	consumeBuf    = 1 << 20
 )
 
-// createOutputFile refuses to overwrite existing files during extraction.
-func createOutputFile(filename string, mode os.FileMode) (*os.File, error) {
-	f, err := os.OpenFile(filename, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
-	if os.IsExist(err) {
-		return nil, errorf("err.exists_in_dest", filepath.Base(filename))
-	}
-	return f, err
-}
-
 type byteRange struct{ start, end int64 }
 
 func alignedPunchRange(f *os.File, start, end int64, p *Progress) int64 {
@@ -128,6 +119,13 @@ func (r *consumeStreamReader) Read(b []byte) (int, error) {
 		}
 	}
 	return n, err
+}
+
+func max64(a, b int64) int64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 func min64(a, b int64) int64 {
@@ -238,13 +236,14 @@ func extractSequentialArchive(filename, dest string, p *Progress, size, base int
 			return err
 		}
 		defer src.Close()
-		out, err := createOutputFile(dst, 0o644)
+		out, final, err := createOutputFile(p, dst, 0o644)
 		if err != nil {
 			return err
 		}
+		dst = final
 		n, copyErr := io.CopyBuffer(out, cancelReader{r: src, p: p}, make([]byte, consumeBuf))
 		closeErr := out.Close()
-		_ = n
+		p.wrote(dst, n)
 		p.SetStatus(tr("status.extracting", filepath.Base(name)))
 		if copyErr != nil {
 			_ = os.Remove(dst)
@@ -283,13 +282,13 @@ func extractCompressedStream(filename, dest string, decompressor archives.Decomp
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
-	out, err := createOutputFile(filepath.Join(dest, name), 0o644)
+	out, outputPath, err := createOutputFile(p, filepath.Join(dest, name), 0o644)
 	if err != nil {
 		return err
 	}
-	outputPath := filepath.Join(dest, name)
-	_, copyErr := io.CopyBuffer(out, cancelReader{r: reader, p: p}, make([]byte, consumeBuf))
+	n, copyErr := io.CopyBuffer(out, cancelReader{r: reader, p: p}, make([]byte, consumeBuf))
 	closeErr := out.Close()
+	p.wrote(outputPath, n)
 	if copyErr != nil {
 		_ = os.Remove(outputPath)
 		return copyErr
@@ -487,12 +486,13 @@ func extractZIPProgressive(filename, dest string, p *Progress, size, base int64)
 		if mode == 0 {
 			mode = 0o644
 		}
-		out, err := createOutputFile(item.dst, mode)
+		out, dstPath, err := createOutputFile(p, item.dst, mode)
 		if err != nil {
 			rc.Close()
 			tracker.abort()
 			return err
 		}
+		item.dst = dstPath
 		n, copyErr := io.CopyBuffer(out, cancelReader{r: rc, p: p}, make([]byte, consumeBuf))
 		readerCloseErr := rc.Close()
 		outCloseErr := out.Close()
@@ -513,8 +513,8 @@ func extractZIPProgressive(filename, dest string, p *Progress, size, base int64)
 		}
 		p.SetStatus(tr("status.freeing", filepath.Base(item.name)))
 		tracker.finish()
-		_ = n
-		if !zf.Modified.IsZero() {
+		p.wrote(item.dst, n)
+		if item.dst != "" && !zf.Modified.IsZero() {
 			_ = os.Chtimes(item.dst, zf.Modified, zf.Modified)
 		}
 	}
@@ -730,12 +730,13 @@ func extract7zProgressive(filename, dest string, p *Progress, size, base int64) 
 		if mode == 0 {
 			mode = 0o644
 		}
-		out, err := createOutputFile(dst, mode)
+		out, dstPath, err := createOutputFile(p, dst, mode)
 		if err != nil {
 			rc.Close()
 			tracker.active.Store(-1)
 			return err
 		}
+		dst = dstPath
 		n, copyErr := io.CopyBuffer(out, cancelReader{r: rc, p: p}, buf)
 		rcErr := rc.Close()
 		outErr := out.Close()
@@ -752,8 +753,8 @@ func extract7zProgressive(filename, dest string, p *Progress, size, base int64) 
 			_ = os.Remove(dst)
 			return outErr
 		}
-		_ = n
-		if !zf.Modified.IsZero() {
+		p.wrote(dst, n)
+		if dst != "" && !zf.Modified.IsZero() {
 			_ = os.Chtimes(dst, zf.Modified, zf.Modified)
 		}
 		if zf.UncompressedSize > 0 {

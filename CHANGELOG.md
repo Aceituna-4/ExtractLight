@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.8.0 - Everyday comfort
+
+- **Summary and "Open folder"**: when an extraction finishes you see how many files were written, their size, the time it took and, in destructive mode, the space freed, with a button to open the folder. Failures offer **Copy details**.
+- **Existing files**: instead of stopping with an error, ExtractLight asks what to do (keep both, skip, replace) and can apply the answer to the rest of the run. The default can be set in **Options…** (ask, keep both, skip or replace).
+- **Space check**: for ZIP and 7z the size once extracted is read from the archive index, and you are warned before starting if the destination drive cannot hold it. RAR and TAR/stream formats are not checked because their size is not cheap to know in advance.
+- **No more `Photos\Photos\`**: when "folder named after the archive" is used and the archive's only content is a folder with the same name, that folder's contents are moved up one level.
+- **Pause / Resume** button in the progress window.
+- **Progress on the taskbar button**, including paused state.
+- **Options…** in the management window: open the folder automatically, play a sound when finished, and the default for existing files. Stored in `%APPDATA%\ExtractLight\options`, never sent anywhere.
+- All new texts are translated into the ten interface languages.
+- Version 1.8.0.0 in the executable and in Installed apps.
+- Note for maintainers: the new Windows-only interface parts (taskbar progress, conflict and result dialogs, options) were compile-checked and vetted but not yet exercised on a real Windows desktop; try them by hand before releasing.
+
 ## 1.7.0 - Ten interface languages
 
 - The interface is available in English, Spanish, Portuguese, French, German, Russian, Simplified Chinese, Japanese, Korean and Arabic. It follows the Windows display language, then the saved choice, and falls back to English for unsupported languages.

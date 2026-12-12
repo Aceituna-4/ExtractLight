@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/nwaples/rardecode/v2"
 )
@@ -29,6 +30,12 @@ type Progress struct {
 	ArchiveTotal     atomic.Int64 // initial logical RAR size
 	ArchiveRemaining atomic.Int64 // current logical RAR size
 	Cancel           atomic.Bool
+	Paused           atomic.Bool
+	Files            atomic.Int64 // files created
+	Skipped          atomic.Int64 // files left alone because they already existed
+	Written          atomic.Int64 // bytes written to disk
+	AskConflict      func(path string) (action ConflictAction, all bool, ok bool)
+	conflict         conflictState
 	Destructive      bool  // when true, the source is consumed and removed on success
 	base             int64 // RAR bytes of already finished files
 	mu               sync.Mutex
@@ -200,6 +207,9 @@ type cancelReader struct {
 }
 
 func (c cancelReader) Read(b []byte) (int, error) {
+	for c.p.Paused.Load() && !c.p.Cancel.Load() {
+		time.Sleep(100 * time.Millisecond)
+	}
 	if c.p.Cancel.Load() {
 		return 0, ErrCancelled
 	}
@@ -327,11 +337,12 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 		if e := os.MkdirAll(filepath.Dir(full), 0o755); e != nil {
 			return e
 		}
-		out, e := createOutputFile(full, 0o644)
+		out, final, e := createOutputFile(p, full, 0o644)
 		if e != nil {
 			return e
 		}
-		_, e = io.CopyBuffer(out, cancelReader{rr, p}, buf)
+		full = final
+		n, e := io.CopyBuffer(out, cancelReader{rr, p}, buf)
 		cerr := out.Close()
 		if e != nil {
 			_ = os.Remove(full)
@@ -341,7 +352,8 @@ func Extract(rarPath, dest, password string, p *Progress) (err error) {
 			_ = os.Remove(full)
 			return cerr
 		}
-		if !h.ModificationTime.IsZero() {
+		p.wrote(full, n)
+		if full != "" && !h.ModificationTime.IsZero() {
 			os.Chtimes(full, h.ModificationTime, h.ModificationTime)
 		}
 		cfs.armed.Store(true) // first complete file: the password is valid

@@ -55,13 +55,22 @@ There is no main window: you only see the folder picker (for "Choose destination
 
 On Windows 11 the actions may appear under **Show more options**.
 
+## Everyday comfort
+
+- A **summary** (files, size, time, space freed) and an **Open folder** button when it finishes; **Copy details** if something failed.
+- **Existing files** are never overwritten silently: choose keep both, skip or replace, once or for the whole run.
+- A **space warning** before extracting ZIP and 7z archives that will not fit on the destination drive.
+- **No duplicated folder**: `Photos.zip` containing `Photos\` extracts to `Photos\`, not `Photos\Photos\`.
+- **Pause / Resume** and progress on the **taskbar** button.
+- **Options…** in the management window: open the folder when done, a sound when done, default for existing files (stored locally in `%APPDATA%\ExtractLight\options`).
+
 ## Normal and destructive extraction
 
 **Normal** extraction never modifies or deletes the archive.
 
 **Destructive** extraction tries to return the compressed data's space to the disk as it is processed, instead of deleting the file only at the end. The original is opened for writing, marked as sparse, and the blocks already read are punched out, keeping a small margin behind the reader. On success, whatever remains is deleted (including every volume of a multipart RAR).
 
-The **first time** you accept a destructive extraction a warning explains that it **cannot be undone**; it is not shown again until you reinstall. If you cancel, a read or write fails, the disk fills up, an output file already exists or the power goes out, the original may be left partially consumed and unrecoverable. Use it only if you do not need the archive or have another copy.
+The **first time** you accept a destructive extraction a warning explains that it **cannot be undone**; it is not shown again until you reinstall. If you cancel, a read or write fails, the disk fills up or the power goes out, the original may be left partially consumed and unrecoverable. Use it only if you do not need the archive or have another copy.
 
 Limitations: progressive freeing needs a filesystem with sparse files (NTFS/ReFS) and a format that tells which data is no longer needed; otherwise extraction continues and the space is recovered when the original is deleted at the end. For password-protected RARs nothing is freed until the first file comes out complete with a correct CRC. Freeing has not been verified for every format or filesystem.
 

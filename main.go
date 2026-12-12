@@ -9,10 +9,11 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"time"
 )
 
 const appName = "ExtractLight"
-const appVersion = "1.7.0"
+const appVersion = "1.8.0"
 const supportURL = "https://ko-fi.com/aceituna_4"
 
 func main() {
@@ -170,6 +171,19 @@ func runExtraction(mode Mode, files []string) {
 		jobs = append(jobs, job{r, pass, dests[i]})
 	}
 
+	// Warn before starting when the archive index says it will not fit.
+	for _, j := range jobs {
+		if need, free, short := checkSpace(j.rar, j.dest, mode.Destructive); short {
+			if !askYesNo(appName, tr("space.short", filepath.Base(j.rar), humanBytes(need), humanBytes(free))) {
+				return
+			}
+			break
+		}
+	}
+
+	opts := loadOptions()
+	started := time.Now()
+	var summary *Progress
 	var cancelled bool
 	title := appName + " - " + filepath.Base(first)
 	if len(rars) > 1 {
@@ -181,7 +195,11 @@ func runExtraction(mode Mode, files []string) {
 			total += TotalSize(j.rar)
 		}
 		p.Total.Store(total)
+		p.conflict.policy = opts.Conflict
+		summary = p
 		for _, j := range jobs {
+			_, statErr := os.Stat(j.dest)
+			createdHere := os.IsNotExist(statErr)
 			p.ItemsTotal.Store(0)
 			p.ItemsDone.Store(0)
 			p.ItemProgress.Store(0)
@@ -201,6 +219,8 @@ func runExtraction(mode Mode, files []string) {
 					return err
 				}
 				failures = append(failures, filepath.Base(j.rar)+": "+err.Error())
+			} else if createdHere {
+				flattenSingleRoot(j.dest)
 			}
 		}
 		return nil
@@ -217,19 +237,33 @@ func runExtraction(mode Mode, files []string) {
 			showError(appName, tr("extract.cancelled"))
 		}
 	case len(failures) > 0:
-		msg := tr("extract.errors", strings.Join(failures, "\n"))
-		if mode.Destructive {
-			msg += "\n\n" + tr("extract.errors_destructive")
-		} else {
-			msg += "\n\n" + tr("extract.errors_kept")
+		details := strings.Join(failures, "\n")
+		shown := failures
+		if len(shown) > 6 {
+			shown = append(append([]string{}, shown[:6]...), "…")
 		}
-		showError(appName, msg)
+		short := tr("extract.errors", strings.Join(shown, "\n"))
+		if mode.Destructive {
+			short += "\n\n" + tr("extract.errors_destructive")
+		} else {
+			short += "\n\n" + tr("extract.errors_kept")
+		}
+		showResult(appName, appName, short, jobs[0].dest, details)
 	default:
 		msg := tr("extract.done", describeDests(mode, jobs))
+		if summary != nil {
+			msg += "\n\n" + summaryText(summary, time.Since(started), mode.Destructive)
+		}
 		if mode.Destructive {
 			msg += "\n\n" + tr("extract.done_destructive")
 		}
-		showInfo(appName, msg)
+		if opts.Sound {
+			beepDone()
+		}
+		if opts.OpenFolder {
+			openFolder(jobs[0].dest)
+		}
+		showResult(appName, appName, msg, jobs[0].dest, "")
 	}
 }
 
@@ -265,4 +299,28 @@ func describeDests(mode Mode, jobs []job) string {
 		b.WriteString(j.dest)
 	}
 	return b.String()
+}
+
+// summaryText is the one-line recap shown when the work is finished.
+func summaryText(p *Progress, elapsed time.Duration, destructive bool) string {
+	secs := elapsed.Round(time.Second).Seconds()
+	text := tr("summary.line", p.Files.Load(), humanBytes(p.Written.Load()), formatElapsed(secs))
+	if n := p.Skipped.Load(); n > 0 {
+		text += "\n" + tr("summary.skipped", n)
+	}
+	if destructive && p.Freed.Load() > 0 {
+		text += "\n" + tr("summary.freed", humanBytes(p.Freed.Load()))
+	}
+	return text
+}
+
+func formatElapsed(secs float64) string {
+	s := int(secs)
+	switch {
+	case s >= 3600:
+		return fmt.Sprintf("%dh %02dm", s/3600, s%3600/60)
+	case s >= 60:
+		return fmt.Sprintf("%dm %02ds", s/60, s%60)
+	}
+	return fmt.Sprintf("%ds", s)
 }
