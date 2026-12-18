@@ -48,6 +48,7 @@ func askPassword(title, msg string) (string, bool) {
 func collectBatch(mode string, files []string) ([]string, bool) { return files, true }
 func showInfo(title, msg string)                                { fmt.Println("[info]", msg) }
 func showError(title, msg string)                               { fmt.Println("[error]", msg) }
+func askYesNo(title, msg string) bool                           { return os.Getenv("EF_YES") == "1" }
 func showInstallSuccess()                                       { fmt.Println(tr("console.installed")) }
 func showUninstallSuccess()                                     { fmt.Println(tr("console.uninstalled")) }
 func showInstalledHome()                                        { fmt.Println(tr("console.already")) }

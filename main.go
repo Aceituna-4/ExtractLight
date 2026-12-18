@@ -43,6 +43,12 @@ func main() {
 			os.Exit(1)
 		}
 		showUninstallSuccess()
+	case "convert":
+		if len(args) < 3 {
+			showError(appName, tr("convert.usage"))
+			os.Exit(2)
+		}
+		runConvertCommand(args[1], args[2])
 	default:
 		mode, ok := ParseMode(args[0])
 		if !ok {

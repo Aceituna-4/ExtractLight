@@ -5,7 +5,7 @@ cd /d "%~dp0"
 where go >nul 2>nul
 if errorlevel 1 (
     echo ERROR: Go was not found.
-    echo Install Go 1.24 or newer from https://go.dev/dl/
+    echo Install Go 1.25.5 or newer from https://go.dev/dl/
     pause
     exit /b 1
 )

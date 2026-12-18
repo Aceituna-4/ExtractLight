@@ -11,7 +11,7 @@
   <a href="https://ko-fi.com/aceituna_4"><img src="https://img.shields.io/badge/Ko--fi-Support-ff5e5b?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
 </p>
 
-**Extract big archives even when your disk can't hold both the archive and its contents.** ExtractLight's destructive mode frees the archive's space while it extracts, when the format and filesystem allow it. It runs from the Windows Explorer right-click menu with no main window, handles RAR, ZIP, 7z, TAR and more, and works alongside your usual extractor.
+**Extract big archives even when your disk can't hold both the archive and its contents.** ExtractLight's destructive mode frees the archive's space while it extracts, when the format and filesystem allow it. It runs from the Windows Explorer right-click menu with no main window, handles RAR, ZIP, 7z, TAR and more, and works alongside your usual extractor. The installed app also converts archives between ZIP, 7z, TAR and TAR.GZ.
 
 > The animation above is an illustration, not a screen capture.
 
@@ -65,6 +65,24 @@ The **first time** you accept a destructive extraction a warning explains that i
 
 Limitations: progressive freeing needs a filesystem with sparse files (NTFS/ReFS) and a format that tells which data is no longer needed; otherwise extraction continues and the space is recovered when the original is deleted at the end. For password-protected RARs nothing is freed until the first file comes out complete with a correct CRC. Freeing has not been verified for every format or filesystem.
 
+## Archive converter
+
+The installed app (`%LOCALAPPDATA%\Programs\ExtractLight\ExtractLight.exe` or its desktop shortcut) has a **Converter…** button. It repackages an archive without touching the original:
+
+1. Choose the source archive: RAR (including multipart sets), ZIP, 7z, TAR or compressed TAR.
+2. Choose the output format: ZIP, 7z, TAR or TAR.GZ.
+3. Choose where to save it. The suggested name is the source name with the new extension, next to the source; you can pick another folder or name.
+
+If the destination already exists, ExtractLight asks before replacing it. If a conversion fails or is cancelled, the partial output is removed; when replacing an existing file, the previous file is kept unless the new archive finishes. Password-protected RARs ask for the password. Links inside the archive are skipped.
+
+The executable also accepts a command line:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\ExtractLight\ExtractLight.exe" convert "C:\Downloads\archive.rar" "C:\Downloads\archive.zip"
+```
+
+The output format is taken from the output extension (`.zip`, `.7z`, `.tar`, `.tar.gz` or `.tgz`), and replacing an existing file asks for confirmation.
+
 ## Installation details
 
 The app is installed in `%LOCALAPPDATA%\Programs\ExtractLight` and registers the context menu for your user only. It creates no Start menu shortcut; a desktop shortcut is optional. It shows up in **Settings > Installed apps**, and uninstalling removes the menu entries and the shortcut.
@@ -81,9 +99,11 @@ To update, run the new installer. If Explorer does not show the changes right aw
 
 Exact support depends on the variant and features used to create the file. Encrypted files may ask for a password when the format and engine allow it.
 
+Conversion input: RAR (including multipart sets), ZIP, 7z, TAR and compressed TAR. Conversion output: ZIP, 7z, TAR and TAR.GZ (`.tar.gz`).
+
 ## Build on Windows
 
-Requirements: 64-bit Windows, Go 1.24 or later, and Internet access on the first build to download dependencies.
+Requirements: 64-bit Windows, Go 1.25.5 or later, and Internet access on the first build to download dependencies.
 
 1. Open this folder on Windows.
 2. Run `build_windows.bat`.
@@ -93,7 +113,7 @@ The script targets `windows/amd64` with CGO disabled. It redraws the icon with `
 
 ## Tests
 
-`go test ./...` covers the six modes, folder naming, destinations, picker cancellation, destructive confirmation, the consistency of the registry entries and the message catalog. It does not replace a real test in Windows Explorer (see `PUBLICATION_CHECKLIST.md`).
+`go test ./...` covers the six modes, folder naming, destinations, picker cancellation, destructive confirmation, the archive converter (multipart RAR and round trips through every output format, overwrite and failure cleanup, entry name sanitization), the consistency of the registry entries and the message catalog. It does not replace a real test in Windows Explorer (see `PUBLICATION_CHECKLIST.md`).
 
 ## Code signing policy
 

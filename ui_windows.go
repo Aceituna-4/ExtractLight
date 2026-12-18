@@ -1400,6 +1400,7 @@ func showUninstallSuccess() {
 func showInstalledHome() {
 	for {
 		openLanguage := false
+		openConverter := false
 		showBrandDialog(brandDialogSpec{
 			title:   appName,
 			heading: tr("home.heading"),
@@ -1407,18 +1408,23 @@ func showInstalledHome() {
 			hint:    tr("home.hint"),
 			buttons: []brandButton{
 				{id: 20, label: tr("button.support")},
+				{id: 14, label: tr("button.converter")},
 				{id: 13, label: tr("button.language")},
 				{id: 10, label: tr("button.repair")},
 				{id: 11, label: tr("button.uninstall")},
 				{id: 12, label: tr("button.close")},
 			},
-			width:  700,
-			height: 252,
+			columns: 3,
+			width:   700,
+			height:  304,
 			onClick: func(id int) bool {
 				switch id {
 				case 20:
 					openSupportPage()
 					return false
+				case 14:
+					openConverter = true
+					return true
 				case 13:
 					openLanguage = true
 					return true
@@ -1445,6 +1451,10 @@ func showInstalledHome() {
 				return false
 			},
 		})
+		if openConverter {
+			showConverter()
+			continue
+		}
 		if !openLanguage {
 			return
 		}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.1 - Archive converter
+
+- The installed app has a **Converter…** button. It converts RAR (including multipart sets), ZIP, 7z, TAR and compressed TAR archives to ZIP, 7z, TAR or TAR.GZ while keeping the original, using native open and save dialogs, an output-format picker, an overwrite confirmation and RAR password prompts.
+- Conversions show progress and can be cancelled. A failed or cancelled conversion removes partial output; replacing an existing file writes to a temporary file first, so the previous archive survives a failure.
+- New command line: `ExtractLight.exe convert <source> <output>`. The output format comes from the extension (`.zip`, `.7z`, `.tar`, `.tar.gz` or `.tgz`) and replacing an existing file asks first.
+- `github.com/unxed/sevenzip` is added to write 7z output; building now requires Go 1.25.5 or later.
+- Version 1.7.1.0 in the executable and in Installed apps.
+
 ## 1.7.0 - Ten interface languages
 
 - The interface is available in English, Spanish, Portuguese, French, German, Russian, Simplified Chinese, Japanese, Korean and Arabic. It follows the Windows display language, then the saved choice, and falls back to English for unsupported languages.
